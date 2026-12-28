@@ -1,0 +1,8 @@
+.env*
+!.env.example
+.next
+node_modules
+supabase/.temp
+supabase/.branches
+tsconfig.tsbuildinfo
+scripts/set-password.mjs

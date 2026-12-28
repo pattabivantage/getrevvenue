@@ -1,36 +1,120 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Getrevvenue
 
-## Getting Started
+**Get more Revenue from your Venue.** AI-powered hall and venue management SaaS.
 
-First, run the development server:
+A multi-tenant SaaS for marriage halls, banquet halls, convention centres, party halls and event venues. Each business runs its branches, venues, halls, customers, enquiries, leads, quotations, bookings, invoices and payments, and gets an AI business assistant that only sees that business's data.
+
+**Stack:** Next.js 16 (App Router, Cache Components), TypeScript, Tailwind CSS v4, shadcn/ui (Base UI), Supabase (Postgres, Auth, Row Level Security), Anthropic API (Claude Opus 5.5), Recharts.
+
+---
+
+## 1. Setup (local)
+
+Prerequisites: Node.js 22+, Docker Desktop (for the local Supabase stack).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npx supabase start            # starts Postgres, Auth and the API in Docker
+cp .env.example .env.local    # then fill it in (see section 2)
+npm run db:reset              # applies migrations and loads demo data
+npm run dev                   # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npx supabase status` prints the local URL, anon key and service role key for `.env.local`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Useful scripts:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Script | What it does |
+| --- | --- |
+| `npm run db:reset` | Recreates the local database from the migrations and seeds the demo data |
+| `npm run db:seed` | Seeds again without resetting. Refuses non-local databases unless `ALLOW_REMOTE_SEED=1` |
+| `npm run verify` | Runs 24 security and integrity checks against the running database (tenant isolation, role limits, double booking under concurrency, overpayment and so on) |
+| `npm run typecheck` / `npm run lint` / `npm run build` | Static checks and the production build |
 
-## Learn More
+## 2. Environment variables
 
-To learn more about Next.js, take a look at the following resources:
+The template is `.env.example`:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Variable | Where it is used | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Browser and server | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser and server | Public anon key; all access is governed by RLS |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Used only to create a login when an admin adds a new team member, and by the seed script. Never sent to the browser |
+| `ANTHROPIC_API_KEY` | Server only | AI features show a "not configured" message when it is missing. The key never reaches the browser; every AI call goes through `/api/ai/*` |
+| `ANTHROPIC_MODEL` | Server only | Defaults to `claude-opus-5-5` |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 3. Database migrations
 
-## Deploy on Vercel
+`supabase/migrations/`:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. `20261223000001_core_schema.sql`: every table (tenants, organizations, branches, venues, halls, users, tenant_memberships, roles, customers, leads, enquiries, lead_activities, quotations, quotation_items, bookings, booking_halls, booking_holds, invoices, invoice_items, payments, ai_conversations, ai_messages, audit_logs), with `tenant_id`, composite foreign keys that keep child rows inside their tenant, indexes and timestamps. Double booking is impossible at the database level: `booking_halls` has a GiST exclusion constraint on hall, date and slot range, so a full-day booking conflicts with morning and evening bookings.
+2. `20261223000002_security_and_rpc.sql`: RLS (enabled and forced) on every table, role-based write policies, audit triggers, and the transactional RPCs: `check_hall_availability`, `place_hold`, `save_quotation`, `confirm_booking` (advisory locks, availability recheck, booking plus invoice in one transaction), `cancel_booking`, `record_payment` (row lock, no overpayment), `dashboard_metrics`, `platform_overview`.
+3. `20261223000003_team_lookup.sql`: lets owners and admins find an existing user by email when adding a team member (superseded by the mobile lookup below).
+4. `20261223000004_explicit_grants.sql`: grants table access to signed-in users and the server role explicitly (newer hosted Supabase projects don't do this automatically). Anonymous visitors get no table access; RLS still decides which rows each user sees.
+5. `20261223000005_allow_tenant_deletion.sql`: lets a whole business or user be deleted (the "keep one owner" rule and audit log step aside during the cascade).
+6. `20261228000001_mobile_login.sql`: sign-in by mobile number. Normalises `users.phone` to E.164 and makes it unique, normalises it in the new-user trigger, and adds `find_user_id_by_phone` for adding team members.
+7. `20261228000002_superadmin_creates_tenants.sql`: no self sign-up. `create_tenant` now takes the owner and only a platform super admin may call it; adds `platform_find_user_by_phone`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Every RPC takes the tenant id and verifies the signed-in user's membership and role inside the database. A tenant id sent by the browser is never trusted on its own.
+
+## 4. Demo logins
+
+Password for every account: **`Demo@12345`** (on the login page in development you can also click an account to fill it in).
+
+| Email | Role |
+| --- | --- |
+| superadmin@getrevvenue.test | Super Admin (platform dashboard at `/admin`) |
+| owner@royalorchid.test | Business Owner, Royal Orchid Celebrations (INR, GST, 2 branches, 5 halls) |
+| admin@royalorchid.test | Business Admin |
+| manager@royalorchid.test | Branch Manager |
+| salesmanager@royalorchid.test | Sales Manager |
+| sales@royalorchid.test | Sales Executive |
+| accounts@royalorchid.test | Accountant |
+| staff@royalorchid.test | Staff (read-only) |
+| owner@sapphire.test | Business Owner, Sapphire Events Dubai (AED, VAT 5%), a second tenant for isolation testing |
+
+**The core workflow** (as `sales@royalorchid.test`): **New enquiry** in the top bar (or **Availability**) → pick a date and slot → enter a mobile number (an existing customer is found automatically; otherwise add Name, Mobile and Address) → choose branch and hall → save. On the enquiry, optionally **Hold hall** or **Create quotation**, then **Confirm booking & invoice**, which reserves the hall and issues the tax invoice in one transaction. Then sign in as `accounts@royalorchid.test`, open the invoice and **Record payment**. The dashboard updates.
+
+## 5. Features completed
+
+- **Multi-tenancy and security:** tenant isolation enforced by Postgres RLS on every table. Eight roles: Super Admin plus Owner, Admin, Branch Manager, Sales Manager, Sales Executive, Accountant and Staff, with permissions enforced in the database and mirrored in the UI. A user can belong to several businesses and switch between them. The platform admin can suspend a tenant, which cuts off its access. Changes are recorded in the audit log.
+- **Auth and onboarding:** no self sign-up. Users sign in with mobile number and password. The platform super admin creates each business and its owner (SaaS Admin → New business); the owner then gets a short wizard (first branch → venue and hall) and adds the rest of the team under Settings → Users.
+- **Setup:** branches, venues and halls (capacities, full-day and half-day pricing, amenities).
+- **Customer CRM:** search, profiles with enquiries, quotations, bookings, invoices and payments.
+- **Enquiries:** create from availability, AI paste-to-fill from a WhatsApp or email message, status tracking, holds.
+- **Lead pipeline:** kanban by stage, activities (calls, visits, notes), AI insight, AI follow-up drafts, AI prioritisation.
+- **Quotations:** builder with hall and service lines, discount, live tax preview, AI suggestion, printable quote, accept and book.
+- **Bookings:** month calendar showing bookings and active holds, booking details, cancellation with reason. Double booking is prevented by advisory locks plus the exclusion constraint, and was tested under concurrent requests.
+- **Invoices and payments:** an invoice is generated on booking confirmation, with configurable tax (CGST+SGST, IGST, VAT or none; inclusive or exclusive pricing). Partial payments, balance enforcement, printable tax invoice, payments ledger.
+- **Dashboard and reports:** KPIs, revenue (collected vs invoiced), utilisation, conversion, upcoming events, and reports by branch, hall, payment method, event type and lead source over any date range.
+- **AI Business Assistant:** chat that answers questions from live tenant data through read-only tools scoped to the signed-in user's tenant. It drafts quotations that are saved only when a person clicks **Approve**, and approval can't be applied twice. Also: AI business summary on the dashboard, enquiry extraction, lead summaries, follow-up messages, prioritisation and quotation suggestions.
+- **Localisation:** INR by default; currency, timezone, number and date format, and tax components configurable per business. Dates are computed in the business's timezone.
+- **UI:** sidebar with business and branch switchers, tables with search, filters and pagination, charts, dialogs and drawers, and loading, empty and error states.
+
+## 6. Features not completed (known gaps)
+
+- **Branch-level data restriction:** a membership can carry a branch scope, and every screen can be filtered by branch, but RLS enforces isolation per tenant, not per branch. A branch manager can still switch to "All branches".
+- **Sending messages:** AI follow-ups and quotations are drafted for copy and paste; there is no email, SMS or WhatsApp integration.
+- **PDF files:** quotations and invoices are print-ready pages (browser "Save as PDF"); there is no server-side PDF generation.
+- **Team invitations by email, password reset and change-password screens:** admins add members with a temporary password.
+- **SaaS subscription billing:** tenants have a `plan` field but no billing or plan limits. The `organizations` table exists but has no UI.
+- **Refund workflow:** cancelling a booking voids unpaid invoices; refunds of paid amounts are not tracked.
+- **Editing confirmed bookings** (changing date or hall): cancel and rebook instead.
+- **Tests:** `npm run verify` covers the database security and integrity rules; there are no browser end-to-end tests.
+
+## 7. Deployment (Vercel + Supabase)
+
+**Live:** https://getrevvenue.vercel.app (Vercel project `getrevvenue`, Supabase project `getrevvenue`, ref `rjnsvonbqzimyciwlpbn`, eu-west-1). To ship a change: `npx supabase db push --remote` for new migrations, then `npx vercel deploy --prod` from this folder. Users sign in with their mobile number and password (see `20261228000001_mobile_login.sql` and `src/lib/phone.ts`); no email or SMS is sent.
+
+1. **Create a Supabase project** at supabase.com, then link it and push the migrations:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <your-project-ref>
+   npx supabase db push
+   ```
+2. In the Supabase dashboard, under **Authentication → URL configuration**, set the Site URL to your production domain. Keep the Email provider enabled: mobile accounts use an internal placeholder email (`…@mobile.getrevvenue.invalid`) behind the scenes.
+3. **Create the Vercel project** from this folder (`vercel` CLI or Git import). Set the environment variables from section 2 for Production (and Preview if wanted): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`.
+4. Deploy. The build command is `next build`.
+5. **Don't seed production.** Businesses are created by a platform super admin from `/admin`. To make someone a platform super admin, run this in the Supabase SQL editor:
+   `update public.users set is_super_admin = true where phone = '+91XXXXXXXXXX';`
+6. Optional: run `npm run verify` against a staging project (with `NEXT_PUBLIC_SUPABASE_URL` and keys pointing at staging, after seeding it with `ALLOW_REMOTE_SEED=1`) to confirm the security rules there.
