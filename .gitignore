@@ -40,3 +40,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# private notes and data: never commit
+feedback.md
+*.local
+supabase/.temp
+supabase/.branches
+# photos of real paper orders or other customer material
+*.jpg
+*.jpeg
+*.heic
+*.csv
+*.xlsx
