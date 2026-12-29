@@ -32,7 +32,9 @@ export function toAIError(e: unknown): AIError {
 
 /** One structured-output call, validated against a zod schema. */
 export async function structured<S extends z.ZodType>(opts: {
-  schema: S; system: string; prompt: string; effort?: "low" | "medium" | "high"; maxTokens?: number;
+  schema: S; system: string; effort?: "low" | "medium" | "high"; maxTokens?: number;
+  /** Text, or content blocks such as an image followed by text. */
+  prompt: string | Anthropic.Beta.BetaContentBlockParam[];
 }): Promise<z.infer<S>> {
   if (!aiConfigured()) throw new AIError("AI is not configured. Set ANTHROPIC_API_KEY on the server.", 503);
   try {

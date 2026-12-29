@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarSearch, CheckCircle2, Combine, Loader2, UserCheck, Users, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarSearch, CheckCircle2, Combine, Loader2, UserCheck, Users, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState, Field, NativeSelect, Section } from "@/components/app/ui-bits";
 import { checkAvailabilityAt, confirmBooking, type AvailabilityRow } from "@/lib/actions/sales";
-import { findCustomerByMobile, saveCustomer } from "@/lib/actions/crm";
+import { findCustomerByMobile, saveCustomer, setCustomerAltMobile } from "@/lib/actions/crm";
+import { OrderPhotoPicker, type OrderFields, type OrderPhoto } from "@/components/app/order-photo";
 import { dateOnly, hoursLabel, money, timeRange, type Locale } from "@/lib/format";
 import { BookingExtrasFields, EMPTY_EXTRAS, TimeRangeFields, extraCharges, extrasPayload } from "@/components/app/booking-details";
 import { EVENT_TYPES } from "@/lib/locale-options";
@@ -18,6 +19,14 @@ import { cn } from "@/lib/utils";
 
 type Slot = { id: string; name: string; start_min: number; end_min: number; price_basis: string };
 const CUSTOM = "custom";
+/** "18:30" → 1110, rounded to the quarter hour (start down, end up). */
+function toMin(t: string | null, round: "down" | "up"): number | null {
+  const m = t ? /^(\d{1,2}):(\d{2})$/.exec(t.trim()) : null;
+  if (!m) return null;
+  const v = Number(m[1]) * 60 + Number(m[2]);
+  if (v < 0 || v > 1440) return null;
+  return round === "down" ? Math.floor(v / 15) * 15 : Math.min(1440, Math.ceil(v / 15) * 15);
+}
 const BASIS_LABEL: Record<string, string> = { half_day: "half-day price", full_day: "full-day price", hours: "priced by hours" };
 
 export function BookingBuilder({ loc, today, branches, defaultBranch, slots, bufferMinutes, tax, initial }: {
@@ -38,8 +47,10 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
   const [checking, setChecking] = useState(false);
   const [picked, setPicked] = useState<string[]>(initial.hall ? [initial.hall] : []);
 
-  const [c, setC] = useState({ mobile: "", full_name: "", address: "", email: "" });
-  const [existing, setExisting] = useState<{ id: string; full_name: string } | null>(null);
+  const [c, setC] = useState({ mobile: "", alt_mobile: "", full_name: "", address: "", email: "" });
+  const [existing, setExisting] = useState<{ id: string; full_name: string; alt_mobile?: string | null } | null>(null);
+  const [photo, setPhoto] = useState<OrderPhoto | null>(null);
+  const [unclear, setUnclear] = useState<string[]>([]);
   const [ev, setEv] = useState({ event_type: "Wedding", notes: "" });
   const [extras, setExtras] = useState(EMPTY_EXTRAS);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -50,16 +61,17 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
   const label = slot ? slot.name : hoursLabel(Math.max(0, end - start));
   const stale = () => setRows(null);
 
-  async function check() {
-    if (!date || date < today) return toast.error("Pick today or a later date");
-    if (range.start >= range.end) return toast.error("The end time must be after the start time");
+  async function check(over?: { date: string; start: number; end: number; basis: string; label: string }) {
+    const q = over ?? { date, start: range.start, end: range.end, basis: range.basis, label };
+    if (!q.date || q.date < today) return toast.error("Pick today or a later date");
+    if (q.start >= q.end) return toast.error("The end time must be after the start time");
     setChecking(true);
-    const res = await checkAvailabilityAt({ date, start_min: range.start, end_min: range.end, basis: range.basis, branch_id: branch || null });
+    const res = await checkAvailabilityAt({ date: q.date, start_min: q.start, end_min: q.end, basis: q.basis, branch_id: branch || null });
     setChecking(false);
     if (!res.ok) return toast.error(res.error);
     const data = res.data!;
     setRows(data);
-    setChecked({ date, start: range.start, end: range.end, label });
+    setChecked({ date: q.date, start: q.start, end: q.end, label: q.label });
     setPicked((p) => p.filter((id) => data.some((r) => r.hall_id === id && r.available)));
   }
 
@@ -71,9 +83,56 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
   const discount = Math.min(subtotal, Math.max(0, Number(extras.discount || 0)));
   const t = previewTax(subtotal - discount, tax.components, tax.inclusive);
 
-  async function lookup() {
-    if (c.mobile.replace(/\D/g, "").length < 7) return;
-    setExisting(await findCustomerByMobile(c.mobile));
+  async function lookup(mobile = c.mobile) {
+    if (mobile.replace(/\D/g, "").length < 7) return;
+    setExisting(await findCustomerByMobile(mobile));
+  }
+
+  /** Fills the form from a photographed paper order. Everything stays editable and must be checked. */
+  function applyOrder(p: OrderPhoto, f: OrderFields | null) {
+    setPhoto(p);
+    if (!f) { setUnclear([]); return; }
+    const notes: string[] = [];
+    const warn = [...f.unclear];
+    let d = date;
+    if (f.event_date && /^\d{4}-\d{2}-\d{2}$/.test(f.event_date)) {
+      if (f.event_date < today) warn.push(`Date on the order (${f.event_date}) is in the past; it was not used.`);
+      else { d = f.event_date; setDate(d); }
+    } else warn.push("No event date could be read.");
+    let s0 = start, e0 = end, sl = slot, m = mode;
+    const fs = toMin(f.start_time, "down"), fe = toMin(f.end_time, "up");
+    if (fs != null && fe != null && fs < fe) {
+      s0 = fs; e0 = fe;
+      sl = slots.find((x) => x.start_min === fs && x.end_min === fe);
+      m = sl?.id ?? CUSTOM;
+      setMode(m); setStart(fs); setEnd(fe);
+    } else warn.push("No clear from/to time on the order; check the hall-needed time.");
+    if (f.mobile) { setExisting(null); lookup(f.mobile); }
+    setC((x) => ({
+      ...x, mobile: f.mobile ?? x.mobile, alt_mobile: f.alt_mobile ?? x.alt_mobile,
+      full_name: f.customer_name ?? x.full_name, address: f.address ?? x.address,
+    }));
+    if (f.event_type) setEv((x) => ({ ...x, event_type: EVENT_TYPES.includes(f.event_type!) ? f.event_type! : "Other" }));
+    setExtras((x) => ({
+      ...x,
+      guest_count: f.guest_count ? String(f.guest_count) : x.guest_count,
+      food_service: f.food_service ?? x.food_service,
+      referred_by: f.referred_by ?? x.referred_by,
+      ac_charge: f.ac_charge != null ? String(f.ac_charge) : x.ac_charge,
+      eb_charge: f.eb_charge != null ? String(f.eb_charge) : x.eb_charge,
+      discount: f.discount != null ? String(f.discount) : x.discount,
+    }));
+    if (f.event_type && !EVENT_TYPES.includes(f.event_type)) notes.push(`Function: ${f.event_type}`);
+    if (f.advance_paid) notes.push(`Advance on paper order: ${money(f.advance_paid, loc)} (record it as a payment on the invoice)`);
+    if (f.total_written) notes.push(`Total written on order: ${money(f.total_written, loc)}`);
+    if (f.halls_as_written.length && !f.hall_ids.length) { notes.push(`Hall on order: ${f.halls_as_written.join(", ")}`); warn.push(`Hall "${f.halls_as_written.join(", ")}" didn't match a hall; pick it below.`); }
+    if (f.other_notes) notes.push(f.other_notes);
+    if (notes.length) setEv((x) => ({ ...x, notes: [x.notes, ...notes].filter(Boolean).join("\n") }));
+    if (f.advance_paid) warn.push("An advance is written on the order: record it as a payment after confirming.");
+    setUnclear(warn);
+    setPicked(f.hall_ids);
+    if (d >= today && s0 < e0) check({ date: d, start: s0, end: e0, basis: sl ? sl.price_basis : "hours", label: sl ? sl.name : hoursLabel(e0 - s0) });
+    else stale();
   }
 
   function confirm() {
@@ -89,11 +148,14 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
         if (!cr.ok) { setErrors(cr.fieldErrors ?? {}); toast.error(cr.error); return; }
         customerId = cr.data!.id;
         setExisting({ id: customerId, full_name: cr.data!.full_name });
+      } else if (c.alt_mobile.trim() && c.alt_mobile.trim() !== (existing?.alt_mobile ?? "")) {
+        const am = await setCustomerAltMobile(customerId, c.alt_mobile.trim());
+        if (!am.ok) { setErrors({ alt_mobile: am.error }); toast.error(am.error); return; }
       }
       const when = { ...(slot ? { slot_id: slot.id } : {}), start_min: checked.start, end_min: checked.end };
       const res = await confirmBooking({
         customer_id: customerId, hall_ids: selected.map((r) => r.hall_id), event_date: checked.date, ...when,
-        event_type: ev.event_type, notes: ev.notes || null, ...extrasPayload(extras),
+        event_type: ev.event_type, notes: ev.notes || null, ...extrasPayload(extras), order_photo_path: photo?.path ?? null,
       });
       if (!res.ok) { setErrors(res.fieldErrors ?? {}); toast.error(res.error); if (/not available|just booked/.test(res.error)) check(); return; }
       toast.success("Booking confirmed and invoice issued");
@@ -104,6 +166,13 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
       <div className="grid gap-6">
+        <OrderPhotoPicker photo={photo} onRead={applyOrder} onRemove={() => { setPhoto(null); setUnclear([]); }} />
+        {unclear.length > 0 && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-500/40 dark:bg-amber-500/10">
+            <div className="flex items-center gap-2 font-medium"><AlertTriangle className="size-4 text-amber-600" /> Check these against the paper</div>
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-6 text-xs">{unclear.map((u) => <li key={u}>{u}</li>)}</ul>
+          </div>
+        )}
         <Section title="1. When">
           <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); check(); }}>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -176,7 +245,7 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
         <Section title="3. Customer & event">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Mobile number" error={errors.mobile} required>
-              <Input value={c.mobile} onChange={(e) => { setC({ ...c, mobile: e.target.value }); setExisting(null); }} onBlur={lookup} placeholder="+91 98400 12345" inputMode="tel" />
+              <Input value={c.mobile} onChange={(e) => { setC({ ...c, mobile: e.target.value }); setExisting(null); }} onBlur={() => lookup()} placeholder="+91 98400 12345" inputMode="tel" />
             </Field>
             {existing ? (
               <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm text-emerald-800 sm:mt-6">
@@ -186,6 +255,9 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
             ) : (
               <Field label="Full name" error={errors.full_name} required><Input value={c.full_name} onChange={(e) => setC({ ...c, full_name: e.target.value })} /></Field>
             )}
+            <Field label="Alternate mobile" error={errors.alt_mobile}>
+              <Input value={c.alt_mobile} onChange={(e) => setC({ ...c, alt_mobile: e.target.value })} placeholder={existing?.alt_mobile ?? "Optional"} inputMode="tel" />
+            </Field>
             {!existing && <>
               <Field label="Address" error={errors.address} className="sm:col-span-2" required><Input value={c.address} onChange={(e) => setC({ ...c, address: e.target.value })} placeholder="Door no., street, area, city" /></Field>
               <Field label="Email" error={errors.email}><Input type="email" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} /></Field>

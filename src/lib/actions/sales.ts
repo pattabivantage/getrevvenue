@@ -123,6 +123,7 @@ const booking = z.object({
   food_service: z.enum(["buffet", "dine"]).nullish(),
   ac_charge: z.coerce.number().min(0, "Can't be negative").optional(),
   eb_charge: z.coerce.number().min(0, "Can't be negative").optional(),
+  order_photo_path: z.string().max(300).nullish(),
   due_days: z.coerce.number().int().min(0).max(365).optional(),
 }).refine((b) => b.slot || b.slot_id || (b.start_min != null && b.end_min != null), { message: "Pick a time slot or a start and end time", path: ["slot"] });
 

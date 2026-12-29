@@ -12,6 +12,7 @@ const customer = z.object({
   id: z.uuid().optional(),
   full_name: z.string().trim().min(2, "Name is required").max(120),
   mobile,
+  alt_mobile: z.union([mobile, z.literal("")]).optional().transform((v) => v || null),
   address: z.string().trim().min(3, "Address is required").max(500),
   email: z.union([z.email("Enter a valid email"), z.literal("")]).optional().transform((v) => v || null),
   city: optional,
@@ -23,6 +24,9 @@ export async function saveCustomer(input: z.input<typeof customer>): Promise<Act
   const parsed = customer.safeParse(input);
   if (!parsed.success) return zodErrors(parsed.error.issues);
   const { id, ...row } = parsed.data;
+  if (row.alt_mobile && row.alt_mobile.replace(/\D/g, "") === row.mobile.replace(/\D/g, "")) {
+    return { ok: false, error: "The alternate mobile is the same as the main one", fieldErrors: { alt_mobile: "Same as mobile" } };
+  }
   const q = id
     ? ctx.supabase.from("customers").update(row).eq("id", id).eq("tenant_id", ctx.tenant.id).select("id, full_name").single()
     : ctx.supabase.from("customers").insert({ ...row, tenant_id: ctx.tenant.id, created_by: ctx.user.id }).select("id, full_name").single();
@@ -36,9 +40,23 @@ export async function findCustomerByMobile(mobileNo: string) {
   const ctx = await requireTenant();
   const digits = mobileNo.replace(/\D/g, "").slice(-10);
   if (digits.length < 6) return null;
-  const { data } = await ctx.supabase.from("customers").select("id, full_name, mobile, address")
-    .eq("tenant_id", ctx.tenant.id).ilike("mobile", `%${digits.slice(-6)}%`).limit(5);
-  return (data ?? []).find((c) => c.mobile.replace(/\D/g, "").endsWith(digits)) ?? null;
+  // Matches the main or the alternate mobile.
+  const { data } = await ctx.supabase.from("customers").select("id, full_name, mobile, alt_mobile, address")
+    .eq("tenant_id", ctx.tenant.id).or(`mobile.ilike.%${digits.slice(-6)}%,alt_mobile.ilike.%${digits.slice(-6)}%`).limit(10);
+  const same = (v: string | null) => !!v && v.replace(/\D/g, "").endsWith(digits);
+  return (data ?? []).find((c) => same(c.mobile)) ?? (data ?? []).find((c) => same(c.alt_mobile)) ?? null;
+}
+
+/** Records an alternate mobile on an existing customer (e.g. one written on a paper order). */
+export async function setCustomerAltMobile(id: string, altMobile: string): Promise<ActionResult> {
+  const ctx = await requireTenant();
+  const parsed = z.object({ id: z.uuid(), alt_mobile: mobile }).safeParse({ id, alt_mobile: altMobile });
+  if (!parsed.success) return zodErrors(parsed.error.issues);
+  const { data, error } = await ctx.supabase.from("customers").update({ alt_mobile: parsed.data.alt_mobile })
+    .eq("id", id).eq("tenant_id", ctx.tenant.id).select("id");
+  if (error) return { ok: false, error: friendlyError(error) };
+  if (!data?.length) return { ok: false, error: "You can't update this customer." };
+  return { ok: true };
 }
 
 // ------------------------------------------------------------ leads

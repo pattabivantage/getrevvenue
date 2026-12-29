@@ -35,7 +35,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
         <Section title="Contact">
-          <DescList items={[["Mobile", c.mobile], ["Email", c.email], ["City", c.city], ["Customer since", dateOnly(c.created_at, loc)]]} />
+          <DescList items={[["Mobile", c.mobile], ["Alternate mobile", c.alt_mobile ?? "—"], ["Email", c.email], ["City", c.city], ["Customer since", dateOnly(c.created_at, loc)]]} />
           <div className="mt-4 text-sm"><div className="text-xs text-muted-foreground">Address</div>{c.address}</div>
           {c.notes && <div className="mt-4 rounded-lg bg-muted/50 p-3 text-sm">{c.notes}</div>}
           {!!leads?.length && <div className="mt-4 space-y-1 text-sm">{leads.map((l) => <Link key={l.id} href={`/leads/${l.id}`} className="flex justify-between hover:text-primary"><span>{l.title}</span><StatusBadge status={l.status} /></Link>)}</div>}
