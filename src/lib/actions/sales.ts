@@ -116,9 +116,13 @@ const booking = z.object({
   enquiry_id: z.uuid().nullish(),
   quotation_id: z.uuid().nullish(),
   event_type: z.string().max(60).nullish(),
-  guest_count: z.coerce.number().int().min(0).nullish(),
+  guest_count: z.coerce.number().int().min(1, "Enter the number of pax").nullish(),
   discount: z.coerce.number().min(0).optional(),
   notes: z.string().max(2000).nullish(),
+  referred_by: z.string().trim().max(200, "200 characters at most").nullish(),
+  food_service: z.enum(["buffet", "dine"]).nullish(),
+  ac_charge: z.coerce.number().min(0, "Can't be negative").optional(),
+  eb_charge: z.coerce.number().min(0, "Can't be negative").optional(),
   due_days: z.coerce.number().int().min(0).max(365).optional(),
 }).refine((b) => b.slot || b.slot_id || (b.start_min != null && b.end_min != null), { message: "Pick a time slot or a start and end time", path: ["slot"] });
 

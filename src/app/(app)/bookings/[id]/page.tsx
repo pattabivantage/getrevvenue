@@ -32,8 +32,11 @@ export default async function BookingPage({ params }: PageProps<"/bookings/[id]"
         <div className="space-y-6 lg:col-span-2">
           <Section title="Event">
             <DescList items={[
-              ["Date", dateOnly(b.event_date, loc, "long")], ["Time", whenLabel(b)], ["Event type", b.event_type], ["Guests", b.guest_count],
-              ["Branch", b.branch.name], ["Booking value", money(b.total_amount, loc)], ["Booked by", b.creator?.full_name], ["Booked on", dateTime(b.created_at, loc)],
+              ["Booked on", dateTime(b.created_at, loc)], ["Booked by", b.creator?.full_name],
+              ["Event date", dateOnly(b.event_date, loc, "long")], ["Hall needed", whenLabel(b)], ["Event type", b.event_type], ["Number of pax", b.guest_count],
+              ["Food service", b.food_service === "buffet" ? "Buffet" : b.food_service === "dine" ? "Dine (served)" : "—"], ["Referred by", b.referred_by ?? "—"],
+              ["AC charges", Number(b.ac_charge) > 0 ? money(b.ac_charge, loc) : "—"], ["EB charges", Number(b.eb_charge) > 0 ? money(b.eb_charge, loc) : "—"],
+              ["Branch", b.branch.name], ["Booking value", money(b.total_amount, loc)],
               ["From enquiry", b.enquiry ? <Link key="e" href={`/enquiries/${b.enquiry.id}`} className="text-primary hover:underline">View enquiry</Link> : "—"],
               ["From quotation", b.quotation ? <Link key="q" href={`/quotations/${b.quotation.id}`} className="text-primary hover:underline">{b.quotation.quote_number}</Link> : "—"],
             ]} />

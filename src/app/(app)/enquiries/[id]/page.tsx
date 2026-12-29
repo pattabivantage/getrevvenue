@@ -18,11 +18,12 @@ export default async function EnquiryPage({ params }: PageProps<"/enquiries/[id]
     .eq("id", id).eq("tenant_id", ctx.tenant.id).maybeSingle();
   if (!e) notFound();
 
-  const [{ data: quotes }, { data: bookings }, { data: holds }, { data: avail }] = await Promise.all([
+  const [{ data: quotes }, { data: bookings }, { data: holds }, { data: avail }, { data: slotTimes }] = await Promise.all([
     sb.from("quotations").select("id, quote_number, status, total, created_at, ai_generated").eq("enquiry_id", id).order("created_at", { ascending: false }),
     sb.from("bookings").select("id, booking_number, status, invoices(id, invoice_number, status)").eq("enquiry_id", id),
     sb.from("booking_holds").select("id, expires_at").eq("enquiry_id", id).eq("status", "active").gt("expires_at", new Date().toISOString()),
     sb.rpc("check_hall_availability", { p_tenant: ctx.tenant.id, p_date: e.event_date, p_slot: e.slot, p_branch: e.branch_id, p_ignore_enquiry: id }),
+    sb.from("time_slots").select("start_min, end_min").eq("tenant_id", ctx.tenant.id).eq("legacy_key", e.slot).maybeSingle(),
   ]);
   const hallAvail = ((avail ?? []) as { hall_id: string; available: boolean; conflict: string | null }[]).find((a) => a.hall_id === e.hall_id);
   const price = Number(e.slot === "full_day" ? e.hall.price_full_day : e.hall.price_half_day);
@@ -35,6 +36,7 @@ export default async function EnquiryPage({ params }: PageProps<"/enquiries/[id]
         description={<span className="flex flex-wrap items-center gap-2"><StatusBadge status={e.status} /> {e.hall.name}, {e.branch.name} · {dateOnly(e.event_date, loc, "long")} · {SLOT_LABEL[e.slot]}</span>}
         actions={can(ctx.role, "sales") ? (
           <EnquiryActions loc={loc} enquiry={{ id: e.id, status: e.status, customer_id: e.customer_id, hall_id: e.hall_id, branch_id: e.branch_id, event_date: e.event_date, slot: e.slot, event_type: e.event_type, guest_count: e.guest_count }}
+            slotTimes={slotTimes ?? { start_min: 6 * 60, end_min: 23 * 60 }}
             hallName={e.hall.name} price={price} available={hallAvail?.available ?? false} conflict={hallAvail?.conflict ?? null}
             hold={holds?.[0] ?? null} quotes={(quotes ?? []).filter((q) => !["rejected", "expired"].includes(q.status)).map((q) => ({ id: q.id, quote_number: q.quote_number, total: Number(q.total) }))}
             tax={taxConfig(ctx.tenant)} />

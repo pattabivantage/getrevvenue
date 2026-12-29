@@ -5,7 +5,7 @@ import { PageHeader, StatusBadge } from "@/components/app/ui-bits";
 import { DataTable, TableCard } from "@/components/app/data-table";
 import { LinkButton } from "@/components/app/link-button";
 import { HallFilter } from "./hall-filter";
-import { dateOnly, minToTime, money, timeRange, todayIn, whenLabel } from "@/lib/format";
+import { dateOnly, dateTime, minToTime, money, timeRange, todayIn, whenLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Booking calendar" };
@@ -13,7 +13,7 @@ export const metadata = { title: "Booking calendar" };
 type Hall = { id: string; name: string; is_combined: boolean; is_active: boolean; venue: { name: string } | null; parts: { component_hall_id: string }[] };
 type BH = {
   event_date: string; slot: string; start_min: number; end_min: number; hall_id: string; sold_as_hall_id: string | null;
-  booking: { id: string; booking_number: string; status: string; total_amount: number; event_type: string | null; slot: string; slot_label: string | null; start_min: number; end_min: number; customer: { full_name: string } | null };
+  booking: { id: string; booking_number: string; status: string; total_amount: number; event_type: string | null; guest_count: number | null; created_at: string; slot: string; slot_label: string | null; start_min: number; end_min: number; customer: { full_name: string } | null };
 };
 type Hold = { id: string; event_date: string; slot: string; start_min: number; end_min: number; hall_id: string; customer: { full_name: string } | null };
 /** One booking (or hold) of one hall as sold, with the physical halls it occupies and its time on the day. */
@@ -39,7 +39,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
     .eq("tenant_id", ctx.tenant.id).order("name");
   if (ctx.branchId) hallsQ = hallsQ.eq("branch_id", ctx.branchId);
   const bq = ctx.supabase.from("booking_halls")
-    .select("event_date, slot, start_min, end_min, hall_id, sold_as_hall_id, booking:bookings!inner(id, booking_number, status, total_amount, event_type, slot, slot_label, start_min, end_min, customer:customers(full_name))")
+    .select("event_date, slot, start_min, end_min, hall_id, sold_as_hall_id, booking:bookings!inner(id, booking_number, status, total_amount, event_type, guest_count, created_at, slot, slot_label, start_min, end_min, customer:customers(full_name))")
     .eq("tenant_id", ctx.tenant.id).eq("is_active", true).gte("event_date", start).lte("event_date", end).order("event_date");
   const hq = ctx.supabase.from("booking_holds").select("id, event_date, slot, start_min, end_min, hall_id, customer:customers(full_name)")
     .eq("tenant_id", ctx.tenant.id).eq("status", "active").gt("expires_at", new Date().toISOString()).gte("event_date", start).lte("event_date", end);
@@ -242,9 +242,10 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
             { header: "Date", cell: (r) => <div><div>{dateOnly(r.event_date, loc)}</div><div className="text-xs text-muted-foreground">{whenLabel(r.booking)}</div></div> },
             { header: "Customer", cell: (r) => r.booking.customer?.full_name },
             { header: "Hall", cell: (r) => r.names.join(", ") },
-            { header: "Event", cell: (r) => r.booking.event_type ?? "—" },
+            { header: "Event", cell: (r) => <div><div>{r.booking.event_type ?? "—"}</div>{r.booking.guest_count != null && <div className="text-xs text-muted-foreground">{r.booking.guest_count} pax</div>}</div> },
             { header: "Value", align: "right", cell: (r) => money(r.booking.total_amount, loc) },
             { header: "Status", cell: (r) => <StatusBadge status={r.booking.status} /> },
+            { header: "Booked on", cell: (r) => <span className="whitespace-nowrap text-xs text-muted-foreground">{dateTime(r.booking.created_at, loc)}</span> },
           ]} />
       </TableCard>
     </>

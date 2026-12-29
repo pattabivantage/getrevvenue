@@ -59,16 +59,20 @@ The template is `.env.example`:
 10. `20261229000003_time_slots_and_hourly_pricing.sql`: bookings for any hours. Every booking, hall reservation and hold now has a time range (`start_min`/`end_min`, minutes from midnight), and the double-booking exclusion constraint works on `[start, end + buffer)`. Adds `time_slots` (named slots per business; Morning, Evening and Full day stay as built-ins with editable times), `halls.price_bands` (hour bands), tenant settings `booking_buffer_minutes` and `half_day_hours`, `hall_price()` (cheapest of hour bands, half-day and full-day price that covers the length), `check_hall_availability_at()`, `save_time_slots()`, and a `confirm_booking` that accepts a named slot, any start and end time, or a legacy slot.
 11. `20261229000004_optional_tax.sql`: `tenants.tax_enabled`. With tax switched off, `compute_tax()` returns no tax lines and the price is charged as-is; the components are kept for when it is switched back on. Businesses with no tax components start switched off.
 12. `20261229000005_demo_requests.sql`: `demo_requests` for the website's Book a demo form. Visitors can only submit through `submit_demo_request()` (validated; at most 3 a day per mobile number and 60 an hour site-wide); only the platform super admin can read and update them.
+13. `20261229000006_password_resets.sql`: forgot password without email or SMS. `password_reset_requests` (submitted signed-out through `request_password_reset()`, which never reveals whether a number has an account and is rate-limited: 3 a day per number, 100 an hour site-wide) and `can_reset_password()`: the platform super admin can reset anyone; a business owner any member of their business; a business admin any member except owners. The app changes the password with the service role only after that check.
+14. `20261229000007_booking_details.sql`: booking details captured at booking time: `bookings.referred_by`, `food_service` (`buffet` or `dine`), `ac_charge` and `eb_charge`. AC and EB charges become their own invoice lines, so discount and tax apply to them. `confirm_booking` also takes the hours the hall is needed (`start_min`/`end_min`) together with a named slot: those hours are reserved, and the slot still decides the price basis.
 
 Every RPC takes the tenant id and verifies the signed-in user's membership and role inside the database. A tenant id sent by the browser is never trusted on its own.
 
 ## 4. Demo logins
 
-Password for every account: **`Demo@12345`** (on the login page in development you can also click an account to fill it in).
+**Platform admin:** go to `/admin` (it has its own sign-in page at `/admin/login`) and sign in with username **`admin`**, password **`admin123`**. The venue app no longer links to it.
+
+Password for every other account: **`Demo@12345`** (on the login page in development you can also click an account to fill it in).
 
 | Email | Role |
 | --- | --- |
-| superadmin@getrevvenue.test | Super Admin (platform dashboard at `/admin`) |
+| superadmin@getrevvenue.test | Super Admin (mobile login; can also open `/admin`) |
 | owner@royalorchid.test | Business Owner, Royal Orchid Celebrations (INR, GST, 2 branches, 5 halls) |
 | admin@royalorchid.test | Business Admin |
 | manager@royalorchid.test | Branch Manager |
@@ -84,6 +88,7 @@ Password for every account: **`Demo@12345`** (on the login page in development y
 
 - **Multi-tenancy and security:** tenant isolation enforced by Postgres RLS on every table. Eight roles: Super Admin plus Owner, Admin, Branch Manager, Sales Manager, Sales Executive, Accountant and Staff, with permissions enforced in the database and mirrored in the UI. A user can belong to several businesses and switch between them. The platform admin can suspend a tenant, which cuts off its access. Changes are recorded in the audit log.
 - **Auth and onboarding:** no self sign-up. Users sign in with mobile number and password. The platform super admin creates each business and its owner (SaaS Admin → New business); the owner then gets a short wizard (first branch → venue and hall) and adds the rest of the team under Settings → Users.
+- **Passwords:** everyone can change their own password (profile menu → Change password; on `/admin`, Change password in the header). **Forgot password?** on the sign-in page sends a request to the owner and admins of the person's business (Settings → Users) and to the platform admin (`/admin`), who set a temporary password after checking it's really them. Owners and admins can also reset a team member's password from the member's edit dialog.
 - **Setup:** branches, venues and halls (capacities, full-day and half-day pricing, amenities). **Combined halls** (Halls → Combine halls): sell two or more halls of a venue as one, with its own name, capacity and price. Booking it reserves all its halls; it is unavailable whenever one of them is booked or held.
 - **Customer CRM:** search, profiles with enquiries, quotations, bookings, invoices and payments.
 - **Enquiries:** create from availability, AI paste-to-fill from a WhatsApp or email message, status tracking, holds.

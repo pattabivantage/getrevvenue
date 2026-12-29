@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { CalendarCheck, Clock, FileText, Loader2, MoreHorizontal, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,10 +15,12 @@ import { confirmBooking, placeHold } from "@/lib/actions/sales";
 import { setEnquiryStatus } from "@/lib/actions/crm";
 import { money, type Locale } from "@/lib/format";
 import { previewTax } from "@/lib/tax";
+import { BookingExtrasFields, EMPTY_EXTRAS, TimeRangeFields, extraCharges, extrasPayload } from "@/components/app/booking-details";
 
 type Props = {
   loc: Locale;
   enquiry: { id: string; status: string; customer_id: string; hall_id: string; branch_id: string; event_date: string; slot: string; event_type: string; guest_count: number | null };
+  slotTimes: { start_min: number; end_min: number };
   hallName: string; price: number; available: boolean; conflict: string | null;
   hold: { id: string; expires_at: string } | null;
   quotes: { id: string; quote_number: string; total: number }[];
@@ -28,7 +31,8 @@ export function EnquiryActions(p: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [quoteId, setQuoteId] = useState(p.quotes[0]?.id ?? "");
-  const [discount, setDiscount] = useState("0");
+  const [extras, setExtras] = useState({ ...EMPTY_EXTRAS, guest_count: p.enquiry.guest_count ? String(p.enquiry.guest_count) : "" });
+  const [time, setTime] = useState({ start: p.slotTimes.start_min, end: p.slotTimes.end_min });
   const [dueDays, setDueDays] = useState("7");
   const [notes, setNotes] = useState("");
   const active = ["open", "quoted"].includes(p.enquiry.status);
@@ -40,8 +44,10 @@ export function EnquiryActions(p: Props) {
     onSuccess: (d) => router.push(`/invoices/${d!.invoice_id}`),
   });
 
-  const t = previewTax(Math.max(0, p.price - Number(discount || 0)), p.tax.components, p.tax.inclusive);
   const quote = p.quotes.find((q) => q.id === quoteId);
+  const { ac, eb } = extraCharges(extras);
+  const discount = quote ? 0 : Math.max(0, Number(extras.discount || 0));
+  const t = previewTax(Math.max(0, p.price + ac + eb - discount), p.tax.components, p.tax.inclusive);
 
   if (!active) return p.enquiry.status === "converted" ? null : (
     <Button variant="outline" onClick={() => status.run(p.enquiry.id, "open")} disabled={status.pending}>Reopen enquiry</Button>
@@ -68,7 +74,7 @@ export function EnquiryActions(p: Props) {
       </DropdownMenu>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Confirm booking</DialogTitle>
             <DialogDescription>Reserves {p.hallName} and generates the invoice in one step. Availability is re-checked when you confirm.</DialogDescription>
@@ -80,20 +86,24 @@ export function EnquiryActions(p: Props) {
                 {p.quotes.map((q) => <option key={q.id} value={q.id}>Quotation {q.quote_number} ({money(q.total, p.loc)})</option>)}
               </NativeSelect>
             </Field>
-            {!quote && (
-              <Field label={`Discount (${p.loc.currency})`}><Input type="number" min={0} max={p.price} value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
-            )}
+            <TimeRangeFields start={time.start} end={time.end} onChange={(start, end) => setTime({ start, end })} />
+            <BookingExtrasFields value={extras} onChange={setExtras} loc={p.loc} errors={book.fieldErrors} showDiscount={!quote} />
             <div className="grid grid-cols-2 gap-4">
               <Field label="Payment due in (days)"><Input type="number" min={0} max={365} value={dueDays} onChange={(e) => setDueDays(e.target.value)} /></Field>
             </div>
             <Field label="Booking notes"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
             <div className="rounded-lg bg-muted/50 p-3 text-sm">
               {quote ? (
-                <div className="flex justify-between font-medium"><span>Quotation total</span><span className="tabular">{money(quote.total, p.loc)}</span></div>
+                <div className="space-y-1">
+                  <div className="flex justify-between"><span>Quotation total</span><span className="tabular">{money(quote.total, p.loc)}</span></div>
+                  {(ac > 0 || eb > 0) && <div className="text-xs text-muted-foreground">Plus AC/EB charges of {money(ac + eb, p.loc)} and tax on them.</div>}
+                </div>
               ) : (
                 <div className="space-y-1">
                   <div className="flex justify-between"><span>{p.hallName}</span><span className="tabular">{money(p.price, p.loc)}</span></div>
-                  {Number(discount) > 0 && <div className="flex justify-between text-muted-foreground"><span>Discount</span><span className="tabular">−{money(discount, p.loc)}</span></div>}
+                  {ac > 0 && <div className="flex justify-between"><span>AC charges</span><span className="tabular">{money(ac, p.loc)}</span></div>}
+                  {eb > 0 && <div className="flex justify-between"><span>EB charges</span><span className="tabular">{money(eb, p.loc)}</span></div>}
+                  {discount > 0 && <div className="flex justify-between text-muted-foreground"><span>Discount</span><span className="tabular">−{money(discount, p.loc)}</span></div>}
                   {t.lines.map((l) => <div key={l.name} className="flex justify-between text-muted-foreground"><span>{l.name} {l.rate}%</span><span className="tabular">{money(l.amount, p.loc)}</span></div>)}
                   <div className="flex justify-between border-t pt-1 font-semibold"><span>Invoice total</span><span className="tabular">{money(t.total, p.loc)}</span></div>
                 </div>
@@ -102,10 +112,11 @@ export function EnquiryActions(p: Props) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button disabled={book.pending} onClick={() => book.run({
+            <Button disabled={book.pending} onClick={() => !(Number(extras.guest_count) >= 1) ? toast.error("Enter the number of pax") : book.run({
               customer_id: p.enquiry.customer_id, hall_ids: [p.enquiry.hall_id], event_date: p.enquiry.event_date, slot: p.enquiry.slot as "full_day",
-              enquiry_id: p.enquiry.id, quotation_id: quoteId || null, event_type: p.enquiry.event_type, guest_count: p.enquiry.guest_count,
-              discount: quote ? undefined : Number(discount || 0), due_days: Number(dueDays || 7), notes: notes || null,
+              start_min: time.start, end_min: time.end,
+              enquiry_id: p.enquiry.id, quotation_id: quoteId || null, event_type: p.enquiry.event_type,
+              ...extrasPayload(extras, { withDiscount: !quote }), due_days: Number(dueDays || 7), notes: notes || null,
             })}>{book.pending && <Loader2 className="animate-spin" />} Confirm & generate invoice</Button>
           </DialogFooter>
         </DialogContent>

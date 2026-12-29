@@ -20,6 +20,9 @@ export default async function QuotationPage({ params }: PageProps<"/quotations/[
   const breakdown = (q.tax_breakdown ?? []) as { name: string; rate: number; amount: number }[];
   const hallIds = [...new Set((items ?? []).map((i) => i.hall_id).filter(Boolean))] as string[];
   const booking = (q.bookings as { id: string; booking_number: string }[])[0];
+  const { data: slotTimes } = q.slot
+    ? await ctx.supabase.from("time_slots").select("start_min, end_min").eq("tenant_id", ctx.tenant.id).eq("legacy_key", q.slot).maybeSingle()
+    : { data: null };
 
   return (
     <>
@@ -29,7 +32,8 @@ export default async function QuotationPage({ params }: PageProps<"/quotations/[
           actions={<>
             <PrintButton />
             {can(ctx.role, "sales") && <QuotationActions id={q.id} status={q.status} booked={!!booking}
-              booking={{ customer_id: q.customer_id, hall_ids: hallIds, event_date: q.event_date, slot: q.slot, enquiry_id: q.enquiry_id }} />}
+              booking={{ customer_id: q.customer_id, hall_ids: hallIds, event_date: q.event_date, slot: q.slot, enquiry_id: q.enquiry_id, total: Number(q.total) }}
+              loc={loc} slotTimes={slotTimes ?? { start_min: 6 * 60, end_min: 23 * 60 }} />}
           </>} />
         {q.ai_generated && (
           <div className="mb-6 flex items-center gap-2 rounded-lg border border-primary/20 bg-accent px-4 py-2.5 text-sm text-accent-foreground">
