@@ -43,6 +43,8 @@ The template is `.env.example`:
 | `ANTHROPIC_API_KEY` | Server only | AI features show a "not configured" message when it is missing. The key never reaches the browser; every AI call goes through `/api/ai/*` |
 | `ANTHROPIC_MODEL` | Server only | Defaults to `claude-opus-5-5` |
 
+**AI provider.** `AI_PROVIDER=anthropic` (default) uses Claude through `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`. `AI_PROVIDER=openrouter` sends every AI feature to OpenRouter instead, using `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` (must accept images for paper-order photos; `particle-ai/particle-1:free` was tested on a real order) and optional `OPENROUTER_FALLBACK_MODEL`. Free OpenRouter models have small daily limits (about 50 requests a day without credit), can be busy or down, and may be run by providers that log prompts (`src/lib/ai/openrouter.ts`).
+
 ## 3. Database migrations
 
 `supabase/migrations/`:

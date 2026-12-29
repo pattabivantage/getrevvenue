@@ -1,7 +1,8 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { AI_MODEL, AIError, FALLBACK, aiConfigured, anthropic, toAIError, UNTRUSTED_NOTE } from "./client";
+import { AI_MODEL, AI_PROVIDER, AIError, FALLBACK, NOT_CONFIGURED, aiConfigured, anthropic, toAIError, UNTRUSTED_NOTE } from "./client";
+import { openRouterChat, type ORMessage, type ORTool } from "./openrouter";
 import type { TenantContext } from "@/lib/context";
 import { todayIn } from "@/lib/format";
 
@@ -133,7 +134,7 @@ async function runTool(ctx: TenantContext, name: string, input: Record<string, u
 }
 
 export async function runAssistant(ctx: TenantContext, history: { role: "user" | "assistant"; content: string }[]) {
-  if (!aiConfigured()) throw new AIError("AI is not configured. Set ANTHROPIC_API_KEY on the server.", 503);
+  if (!aiConfigured()) throw new AIError(NOT_CONFIGURED(), 503);
   const system =
     `You are the AI business assistant inside Getrevvenue for "${ctx.tenant.name}", a hall and venue business. ` +
     `You help ${ctx.user.full_name ?? "the user"} (role: ${ctx.role.replace(/_/g, " ")}) with enquiries, leads, quotations, ` +
@@ -143,6 +144,8 @@ export async function runAssistant(ctx: TenantContext, history: { role: "user" |
     `You cannot create bookings, change records or save quotations. To suggest a quotation, call propose_quotation — ` +
     `the user reviews and approves it before anything is saved. Keep answers concise and use markdown tables for lists. ` +
     UNTRUSTED_NOTE;
+
+  if (AI_PROVIDER === "openrouter") return runAssistantOpenRouter(ctx, system, history);
 
   const messages: Msg[] = history.map((m) => ({ role: m.role, content: m.content }));
   let proposal: QuotationProposal | undefined;
@@ -172,6 +175,38 @@ export async function runAssistant(ctx: TenantContext, history: { role: "user" |
         }
       }));
       messages.push({ role: "user", content: results });
+    }
+    return { text: "I needed too many steps to answer that. Could you narrow the question?", proposal, used };
+  } catch (e) {
+    throw toAIError(e);
+  }
+}
+
+/** The same assistant, tools and checks, on an OpenRouter model (OpenAI-style tool calls). */
+async function runAssistantOpenRouter(ctx: TenantContext, system: string, history: { role: "user" | "assistant"; content: string }[]) {
+  const tools: ORTool[] = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description ?? "", parameters: t.input_schema } }));
+  const messages: ORMessage[] = [{ role: "system", content: system }, ...history.map((m) => ({ role: m.role, content: m.content }))];
+  let proposal: QuotationProposal | undefined;
+  const used: string[] = [];
+  try {
+    for (let turn = 0; turn < 8; turn++) {
+      const choice = await openRouterChat({ messages, tools, max_tokens: 8000 });
+      const calls = choice.message.tool_calls ?? [];
+      if (!calls.length) return { text: (choice.message.content ?? "").trim() || "Done.", proposal, used };
+      messages.push({ role: "assistant", content: choice.message.content, tool_calls: calls });
+      for (const c of calls) {
+        used.push(c.function.name);
+        let content: string;
+        try {
+          const args = c.function.arguments ? JSON.parse(c.function.arguments) : {};
+          const out = await runTool(ctx, c.function.name, (args ?? {}) as Record<string, unknown>);
+          if (out.proposal) proposal = out.proposal;
+          content = `<data>${JSON.stringify(out.result).slice(0, 60_000)}</data>`;
+        } catch (e) {
+          content = `Error: ${e instanceof Error ? e.message : "Tool failed"}`;
+        }
+        messages.push({ role: "tool", tool_call_id: c.id, content });
+      }
     }
     return { text: "I needed too many steps to answer that. Could you narrow the question?", proposal, used };
   } catch (e) {
