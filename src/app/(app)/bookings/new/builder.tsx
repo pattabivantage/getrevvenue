@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState, Field, NativeSelect, Section } from "@/components/app/ui-bits";
 import { checkAvailabilityAt, confirmBooking, type AvailabilityRow } from "@/lib/actions/sales";
 import { findCustomerByMobile, saveCustomer, setCustomerAltMobile } from "@/lib/actions/crm";
@@ -51,6 +52,8 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
   const [existing, setExisting] = useState<{ id: string; full_name: string; alt_mobile?: string | null } | null>(null);
   const [photo, setPhoto] = useState<OrderPhoto | null>(null);
   const [unclear, setUnclear] = useState<string[]>([]);
+  // A paper order without a mobile number: ask for it straight away.
+  const [askMobile, setAskMobile] = useState<{ open: boolean; value: string; name: string | null }>({ open: false, value: "", name: null });
   const [ev, setEv] = useState({ event_type: "Wedding", notes: "" });
   const [extras, setExtras] = useState(EMPTY_EXTRAS);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -108,6 +111,7 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
       setMode(m); setStart(fs); setEnd(fe);
     } else warn.push("No clear from/to time on the order; check the hall-needed time.");
     if (f.mobile) { setExisting(null); lookup(f.mobile); }
+    else if (!c.mobile.trim()) setAskMobile({ open: true, value: "", name: f.customer_name });
     setC((x) => ({
       ...x, mobile: f.mobile ?? x.mobile, alt_mobile: f.alt_mobile ?? x.alt_mobile,
       full_name: f.customer_name ?? x.full_name, address: f.address ?? x.address,
@@ -133,6 +137,16 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
     setPicked(f.hall_ids);
     if (d >= today && s0 < e0) check({ date: d, start: s0, end: e0, basis: sl ? sl.price_basis : "hours", label: sl ? sl.name : hoursLabel(e0 - s0) });
     else stale();
+  }
+
+  function saveAskedMobile() {
+    const v = askMobile.value.trim();
+    if (v.replace(/\D/g, "").length < 7) return toast.error("Enter a valid mobile number");
+    setC((x) => ({ ...x, mobile: v }));
+    setExisting(null);
+    lookup(v);
+    setUnclear((u) => u.filter((x) => !/^mobile\b/i.test(x)));
+    setAskMobile({ open: false, value: "", name: null });
   }
 
   function confirm() {
@@ -167,6 +181,26 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
     <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
       <div className="grid gap-6">
         <OrderPhotoPicker photo={photo} onRead={applyOrder} onRemove={() => { setPhoto(null); setUnclear([]); }} />
+        <Dialog open={askMobile.open} onOpenChange={(open) => setAskMobile((a) => ({ ...a, open }))}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Customer&apos;s mobile number</DialogTitle>
+              <DialogDescription>
+                The paper order has no mobile number{askMobile.name ? ` for ${askMobile.name}` : ""}. Every booking needs one: type it here.
+              </DialogDescription>
+            </DialogHeader>
+            <form id="ask-mobile" onSubmit={(e) => { e.preventDefault(); saveAskedMobile(); }}>
+              <Field label="Mobile number" required>
+                <Input autoFocus type="tel" inputMode="tel" placeholder="98xxx xxxxx" value={askMobile.value}
+                  onChange={(e) => setAskMobile((a) => ({ ...a, value: e.target.value }))} />
+              </Field>
+            </form>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setAskMobile((a) => ({ ...a, open: false }))}>Later</Button>
+              <Button type="submit" form="ask-mobile">Use this number</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
         {unclear.length > 0 && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-500/40 dark:bg-amber-500/10">
             <div className="flex items-center gap-2 font-medium"><AlertTriangle className="size-4 text-amber-600" /> Check these against the paper</div>
