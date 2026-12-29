@@ -28,7 +28,7 @@ Useful scripts:
 | --- | --- |
 | `npm run db:reset` | Recreates the local database from the migrations and seeds the demo data |
 | `npm run db:seed` | Seeds again without resetting. Refuses non-local databases unless `ALLOW_REMOTE_SEED=1` |
-| `npm run verify` | Runs 24 security and integrity checks against the running database (tenant isolation, role limits, double booking under concurrency, overpayment and so on) |
+| `npm run verify` | Runs 30 security and integrity checks against the running database (tenant isolation, role limits, double booking under concurrency, overpayment and so on) |
 | `npm run typecheck` / `npm run lint` / `npm run build` | Static checks and the production build |
 
 ## 2. Environment variables
@@ -54,6 +54,7 @@ The template is `.env.example`:
 5. `20261223000005_allow_tenant_deletion.sql`: lets a whole business or user be deleted (the "keep one owner" rule and audit log step aside during the cascade).
 6. `20261228000001_mobile_login.sql`: sign-in by mobile number. Normalises `users.phone` to E.164 and makes it unique, normalises it in the new-user trigger, and adds `find_user_id_by_phone` for adding team members.
 7. `20261228000002_superadmin_creates_tenants.sql`: no self sign-up. `create_tenant` now takes the owner and only a platform super admin may call it; adds `platform_find_user_by_phone`.
+8. `20261229000001_combined_halls.sql`: combined halls. `halls.is_combined` and `hall_components` describe a hall made of two or more halls of one venue (e.g. a removable partition). Bookings are written only against physical halls: `confirm_booking` expands a combined hall into one `booking_halls` row per component, tagged with `sold_as_hall_id`, so the exclusion constraint still rules out double booking. `check_hall_availability` marks a combined hall unavailable when any of its halls is booked or held (and the other way round), `place_hold` locks every physical hall involved, `save_combined_hall` creates and edits combinations, and `dashboard_metrics` counts utilisation over physical halls only.
 
 Every RPC takes the tenant id and verifies the signed-in user's membership and role inside the database. A tenant id sent by the browser is never trusted on its own.
 
@@ -79,12 +80,12 @@ Password for every account: **`Demo@12345`** (on the login page in development y
 
 - **Multi-tenancy and security:** tenant isolation enforced by Postgres RLS on every table. Eight roles: Super Admin plus Owner, Admin, Branch Manager, Sales Manager, Sales Executive, Accountant and Staff, with permissions enforced in the database and mirrored in the UI. A user can belong to several businesses and switch between them. The platform admin can suspend a tenant, which cuts off its access. Changes are recorded in the audit log.
 - **Auth and onboarding:** no self sign-up. Users sign in with mobile number and password. The platform super admin creates each business and its owner (SaaS Admin → New business); the owner then gets a short wizard (first branch → venue and hall) and adds the rest of the team under Settings → Users.
-- **Setup:** branches, venues and halls (capacities, full-day and half-day pricing, amenities).
+- **Setup:** branches, venues and halls (capacities, full-day and half-day pricing, amenities). **Combined halls** (Halls → Combine halls): sell two or more halls of a venue as one, with its own name, capacity and price. Booking it reserves all its halls; it is unavailable whenever one of them is booked or held.
 - **Customer CRM:** search, profiles with enquiries, quotations, bookings, invoices and payments.
 - **Enquiries:** create from availability, AI paste-to-fill from a WhatsApp or email message, status tracking, holds.
 - **Lead pipeline:** kanban by stage, activities (calls, visits, notes), AI insight, AI follow-up drafts, AI prioritisation.
 - **Quotations:** builder with hall and service lines, discount, live tax preview, AI suggestion, printable quote, accept and book.
-- **Bookings:** month calendar showing bookings and active holds, booking details, cancellation with reason. Double booking is prevented by advisory locks plus the exclusion constraint, and was tested under concurrent requests.
+- **Bookings:** month calendar and a hall-by-day view showing bookings and active holds (a combined booking shows once under its combined name; when a hall is filtered, bookings of the halls it shares space with show as "Blocked"), booking details, cancellation with reason. Double booking is prevented by advisory locks plus the exclusion constraint, and was tested under concurrent requests.
 - **Invoices and payments:** an invoice is generated on booking confirmation, with configurable tax (CGST+SGST, IGST, VAT or none; inclusive or exclusive pricing). Partial payments, balance enforcement, printable tax invoice, payments ledger.
 - **Dashboard and reports:** KPIs, revenue (collected vs invoiced), utilisation, conversion, upcoming events, and reports by branch, hall, payment method, event type and lead source over any date range.
 - **AI Business Assistant:** chat that answers questions from live tenant data through read-only tools scoped to the signed-in user's tenant. It drafts quotations that are saved only when a person clicks **Approve**, and approval can't be applied twice. Also: AI business summary on the dashboard, enquiry extraction, lead summaries, follow-up messages, prioritisation and quotation suggestions.

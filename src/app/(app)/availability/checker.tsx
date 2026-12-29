@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CalendarSearch, CheckCircle2, Loader2, Users, XCircle } from "lucide-react";
+import { CalendarSearch, CheckCircle2, Combine, Loader2, Users, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState, Field, NativeSelect } from "@/components/app/ui-bits";
@@ -70,6 +70,7 @@ export function AvailabilityChecker({ loc, today, branches, defaultBranch, canCr
                   <div>
                     <div className="font-semibold">{r.hall_name}</div>
                     <div className="text-xs text-muted-foreground">{r.venue_name} · {r.branch_name}</div>
+                    {r.is_combined && <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary"><Combine className="size-3" />{r.includes}</div>}
                   </div>
                   {r.available
                     ? <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20"><CheckCircle2 className="size-3.5" />Available</span>

@@ -92,7 +92,7 @@ async function runTool(ctx: TenantContext, name: string, input: Record<string, u
       return { result: data };
     }
     case "list_bookings": {
-      let q = sb.from("bookings").select("booking_number, event_date, slot, event_type, guest_count, status, total_amount, customer:customers(full_name), booking_halls(hall:halls(name))")
+      let q = sb.from("bookings").select("booking_number, event_date, slot, event_type, guest_count, status, total_amount, customer:customers(full_name), booking_halls(hall:halls!booking_halls_hall_fkey(name), sold_as:halls!booking_halls_sold_as_fkey(name))")
         .eq("tenant_id", t).gte("event_date", input.from_date as string).lte("event_date", input.to_date as string).order("event_date").limit(60);
       if (input.status) q = q.eq("status", input.status as string);
       if (ctx.branchId) q = q.eq("branch_id", ctx.branchId);

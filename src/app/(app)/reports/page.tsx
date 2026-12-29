@@ -27,7 +27,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
 
   let pq = sb.from("payments").select("amount, method, paid_at, invoice:invoices!inner(branch_id, branch:branches(name))").eq("tenant_id", t).gte("paid_at", `${from}T00:00:00`).lte("paid_at", `${to}T23:59:59`).limit(10000);
   let iq = sb.from("invoices").select("total, issue_date").eq("tenant_id", t).neq("status", "void").gte("issue_date", from).lte("issue_date", to).limit(10000);
-  let bq = sb.from("booking_halls").select("event_date, hall:halls!inner(name, branch_id), booking:bookings!inner(status, event_type)").eq("tenant_id", t).eq("is_active", true).gte("event_date", from).lte("event_date", to).limit(10000);
+  let bq = sb.from("booking_halls").select("event_date, booking_id, hall:halls!booking_halls_hall_fkey!inner(name, branch_id), booking:bookings!inner(status, event_type)").eq("tenant_id", t).eq("is_active", true).gte("event_date", from).lte("event_date", to).limit(10000);
   let eq = sb.from("enquiries").select("status, event_type, created_at, branch_id").eq("tenant_id", t).gte("created_at", `${from}T00:00:00`).lte("created_at", `${to}T23:59:59`).limit(10000);
   let lq = sb.from("leads").select("source, status").eq("tenant_id", t).gte("created_at", `${from}T00:00:00`).lte("created_at", `${to}T23:59:59`).limit(10000);
   if (ctx.branchId) {
@@ -39,7 +39,9 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
 
   const pays = (p.data ?? []) as unknown as { amount: number; method: string; paid_at: string; invoice: { branch: { name: string } | null } }[];
   const invs = i.data ?? [];
-  const bhs = (b.data ?? []) as unknown as { event_date: string; hall: { name: string }; booking: { event_type: string | null } }[];
+  const bhs = (b.data ?? []) as unknown as { event_date: string; booking_id: string; hall: { name: string }; booking: { event_type: string | null } }[];
+  // One row per booking (a combined or multi-hall booking has several hall rows).
+  const bookingsOnce = Object.values(Object.fromEntries(bhs.map((x) => [x.booking_id, x])));
   const enqs = e.data ?? [];
   const leads = l.data ?? [];
 
@@ -73,7 +75,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
         <Section title="Collections by branch">{pays.length ? <MoneyHBar loc={loc} valueLabel="Collected" data={group(pays, (x) => x.invoice.branch?.name ?? "—", (x) => Number(x.amount))} /> : <EmptyState title="No payments in this period" />}</Section>
         <Section title="Collections by payment method">{pays.length ? <MoneyHBar loc={loc} valueLabel="Collected" data={group(pays, (x) => titleCase(x.method), (x) => Number(x.amount))} /> : <EmptyState title="No payments in this period" />}</Section>
         <Section title="Bookings by hall">{bhs.length ? <HBarChart valueLabel="Hall-days" data={group(bhs, (x) => x.hall.name)} /> : <EmptyState title="No bookings in this period" />}</Section>
-        <Section title="Bookings by event type">{bhs.length ? <HBarChart valueLabel="Bookings" data={group(bhs, (x) => x.booking.event_type ?? "Other")} /> : <EmptyState title="No bookings in this period" />}</Section>
+        <Section title="Bookings by event type">{bhs.length ? <HBarChart valueLabel="Bookings" data={group(bookingsOnce, (x) => x.booking.event_type ?? "Other")} /> : <EmptyState title="No bookings in this period" />}</Section>
         <Section title="Lead sources">{leads.length ? <HBarChart valueLabel="Leads" data={group(leads, (x) => titleCase(x.source))} /> : <EmptyState title="No leads in this period" />}</Section>
         <Section title="Enquiry outcomes">{enqs.length ? <HBarChart valueLabel="Enquiries" data={group(enqs, (x) => titleCase(x.status))} /> : <EmptyState title="No enquiries in this period" />}</Section>
       </div>

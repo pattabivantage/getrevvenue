@@ -11,10 +11,17 @@ export default async function BookingPage({ params }: PageProps<"/bookings/[id]"
   const ctx = await requireTenant();
   const loc = localeOf(ctx.tenant);
   const { data: b } = await ctx.supabase.from("bookings")
-    .select("*, customer:customers(id, full_name, mobile, address), branch:branches(name), enquiry:enquiries(id), quotation:quotations(id, quote_number), creator:users!bookings_created_by_fkey(full_name), booking_halls(hall:halls(id, name, capacity_seated, venue:venues(name))), invoices(id, invoice_number, status, total, amount_paid)")
+    .select("*, customer:customers(id, full_name, mobile, address), branch:branches(name), enquiry:enquiries(id), quotation:quotations(id, quote_number), creator:users!bookings_created_by_fkey(full_name), booking_halls(hall:halls!booking_halls_hall_fkey(id, name, capacity_seated, venue:venues(name)), sold_as:halls!booking_halls_sold_as_fkey(id, name, capacity_seated, venue:venues(name))), invoices(id, invoice_number, status, total, amount_paid)")
     .eq("id", id).eq("tenant_id", ctx.tenant.id).maybeSingle();
   if (!b) notFound();
-  const halls = (b.booking_halls as { hall: { id: string; name: string; capacity_seated: number; venue: { name: string } } }[]).map((x) => x.hall);
+  type H = { id: string; name: string; capacity_seated: number; venue: { name: string } };
+  // A combined hall is reserved as its physical halls; show it once, with the halls it includes.
+  const reserved = Object.values((b.booking_halls as { hall: H; sold_as: H | null }[]).reduce<Record<string, { hall: H; parts: string[] }>>((acc, x) => {
+    const shown = x.sold_as ?? x.hall;
+    acc[shown.id] ??= { hall: shown, parts: [] };
+    if (x.sold_as) acc[shown.id].parts.push(x.hall.name);
+    return acc;
+  }, {}));
   const invoices = b.invoices as { id: string; invoice_number: string; status: string; total: number; amount_paid: number }[];
   return (
     <>
@@ -33,8 +40,11 @@ export default async function BookingPage({ params }: PageProps<"/bookings/[id]"
             {b.notes && <div className="mt-4 whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-sm">{b.notes}</div>}
           </Section>
           <Section title="Halls reserved">
-            <ul className="-my-2 divide-y">{halls.map((h) => (
-              <li key={h.id} className="flex justify-between py-2.5 text-sm"><span className="font-medium">{h.name}</span><span className="text-muted-foreground">{h.venue.name} · {h.capacity_seated} seated</span></li>
+            <ul className="-my-2 divide-y">{reserved.map(({ hall: h, parts }) => (
+              <li key={h.id} className="flex justify-between gap-4 py-2.5 text-sm">
+                <span><span className="font-medium">{h.name}</span>
+                  {parts.length > 0 && <span className="mt-0.5 block text-xs text-muted-foreground">Combined hall: {parts.sort().join(" + ")}</span>}</span>
+                <span className="text-muted-foreground">{h.venue.name} · {h.capacity_seated} seated</span></li>
             ))}</ul>
           </Section>
         </div>

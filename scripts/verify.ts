@@ -109,8 +109,39 @@ async function main() {
   const m = await owner.rpc("dashboard_metrics", { p_tenant: tA });
   check("dashboard metrics load for a member", !m.error && Number((m.data as { revenue_month: number }).revenue_month) >= 0, m.error?.message);
 
+  // ---- combined halls (Crystal Ballroom + Emerald Banquet sold as one hall)
+  const date2 = format(addDays(new Date(), 201), "yyyy-MM-dd");
+  const { data: parts } = await owner.from("halls").select("id, name").eq("tenant_id", tA).in("name", ["Crystal Ballroom", "Emerald Banquet"]);
+  const crystal = parts!.find((h) => h.name === "Crystal Ballroom")!;
+  const comboPayload = (active: boolean, id?: string) => ({ id, name: "Verify Combined Hall", component_ids: parts!.map((h) => h.id),
+    capacity_seated: 900, capacity_floating: 1400, price_full_day: 300000, price_half_day: 180000, is_active: active });
+  const salesCombo = await sales.rpc("save_combined_hall", { p_tenant: tA, p: comboPayload(true) });
+  check("sales executive cannot create a combined hall", !!salesCombo.error);
+  const { data: existing } = await owner.from("halls").select("id").eq("tenant_id", tA).eq("name", "Verify Combined Hall").maybeSingle();
+  const combo = await owner.rpc("save_combined_hall", { p_tenant: tA, p: comboPayload(true, existing?.id) });
+  check("owner can create a combined hall", !combo.error, combo.error?.message);
+  const comboId = combo.data as string;
+  const partIns = await sales.from("hall_components").insert({ tenant_id: tA, combined_hall_id: comboId, component_hall_id: crystal.id });
+  check("hall combinations cannot be written directly", !!partIns.error);
+  const book = (c: SupabaseClient, customer: string, hallId: string, slot: string) =>
+    c.rpc("confirm_booking", { p_tenant: tA, p: { customer_id: customer, hall_ids: [hallId], event_date: date2, slot } });
+  const [c1, c2] = await Promise.all([book(sales, cust![0].id, comboId, "full_day"), book(sales2, cust![1].id, crystal.id, "morning")]);
+  check("combined hall vs one of its halls booked concurrently: exactly one succeeds", [c1, c2].filter((r) => !r.error).length === 1,
+    [c1, c2].map((r) => r.error?.message ?? "ok").join(" | "));
+  const { data: av2 } = await sales.rpc("check_hall_availability", { p_tenant: tA, p_date: date2, p_slot: "morning" });
+  const rows2 = av2 as { hall_id: string; available: boolean }[];
+  check("combined hall and its halls all show unavailable after either booking",
+    rows2.filter((r) => r.hall_id === comboId || r.hall_id === crystal.id).every((r) => !r.available));
+  if (!c1.error) {
+    const { data: bh } = await sales.from("booking_halls").select("hall_id, sold_as_hall_id").eq("booking_id", (c1.data as { booking_id: string }).booking_id);
+    check("a combined booking reserves each physical hall", (bh ?? []).length === 2 && bh!.every((r) => r.sold_as_hall_id === comboId));
+  }
+  const both = await sales.rpc("confirm_booking", { p_tenant: tA, p: { customer_id: cust![0].id, hall_ids: [comboId, crystal.id], event_date: date2, slot: "evening" } });
+  check("a combined hall and one of its own halls cannot be booked together", !!both.error && /already included/.test(both.error.message), both.error?.message);
+  await owner.rpc("save_combined_hall", { p_tenant: tA, p: comboPayload(false, comboId) });
+
   // cleanup the bookings created here so the check can be re-run
-  const { data: mine } = await owner.from("bookings").select("id").eq("tenant_id", tA).eq("event_date", date);
+  const { data: mine } = await owner.from("bookings").select("id").eq("tenant_id", tA).in("event_date", [date, date2]);
   for (const b of mine ?? []) await owner.rpc("cancel_booking", { p_tenant: tA, p_booking: b.id, p_reason: "verify script cleanup" });
 
   console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");

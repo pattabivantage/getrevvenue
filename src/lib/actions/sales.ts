@@ -8,6 +8,8 @@ import { zonedLocalToUtc } from "@/lib/format";
 export type AvailabilityRow = {
   hall_id: string; hall_name: string; venue_name: string; branch_id: string; branch_name: string;
   capacity_seated: number; capacity_floating: number; price: number; available: boolean; conflict: string | null;
+  /** A combined hall and the halls it is made of ("Hall A + Hall B"). */
+  is_combined: boolean; includes: string | null;
 };
 
 const SLOT = z.enum(["morning", "evening", "full_day"]);

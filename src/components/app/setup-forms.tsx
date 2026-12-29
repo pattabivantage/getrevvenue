@@ -1,20 +1,22 @@
 "use client";
 import { useState } from "react";
-import { Loader2, Pencil, Plus } from "lucide-react";
+import { Combine, Loader2, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, NativeSelect } from "./ui-bits";
 import { useAction } from "@/hooks/use-action";
-import { saveBranch, saveHall, saveVenue } from "@/lib/actions/setup";
+import { saveBranch, saveCombinedHall, saveHall, saveVenue } from "@/lib/actions/setup";
 import { VENUE_TYPES } from "@/lib/locale-options";
 
-function Shell({ title, edit, open, setOpen, pending, formId, children }: { title: string; edit: boolean; open: boolean; setOpen: (o: boolean) => void; pending: boolean; formId: string; children: React.ReactNode }) {
+function Shell({ title, edit, open, setOpen, pending, formId, children, trigger }: { title: string; edit: boolean; open: boolean; setOpen: (o: boolean) => void; pending: boolean; formId: string; children: React.ReactNode; trigger?: React.ReactNode }) {
   return (
     <>
       {edit ? <Button variant="ghost" size="icon-sm" onClick={() => setOpen(true)} aria-label={`Edit`}><Pencil /></Button>
+        : trigger ? <Button variant="outline" onClick={() => setOpen(true)}>{trigger}</Button>
         : <Button onClick={() => setOpen(true)}><Plus /> {title}</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -96,6 +98,69 @@ export function HallForm({ venues, currency, initial }: { venues: { id: string; 
         <Field label={`Half-day price (${currency})`} error={fieldErrors.price_half_day} required><Input type="number" min={0} value={f.price_half_day} onChange={set("price_half_day")} required /></Field>
         <Field label="Amenities" hint="Comma separated" className="sm:col-span-2"><Input value={f.amenities} onChange={set("amenities")} placeholder="AC, Stage, Dining hall, Parking" /></Field>
         <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={f.is_active} onCheckedChange={(v) => setF({ ...f, is_active: !!v })} /> Active (bookable)</label>
+      </form>
+    </Shell>
+  );
+}
+
+type PhysicalHall = { id: string; name: string; venue_id: string; venue: string; capacity_seated: number; capacity_floating: number; price_full_day: number; price_half_day: number };
+type CombinedT = { id?: string; name: string; component_ids: string[]; capacity_seated: string; capacity_floating: string; price_full_day: string; price_half_day: string; amenities: string; is_active: boolean };
+
+/** Create or edit a combined hall: two or more halls of one venue sold together as one. */
+export function CombinedHallForm({ halls, currency, initial }: {
+  halls: PhysicalHall[]; currency: string;
+  initial?: { id: string; name: string; component_ids: string[]; capacity_seated: number; capacity_floating: number; price_full_day: number; price_half_day: number; amenities: string[]; is_active: boolean };
+}) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState<CombinedT>(initial
+    ? { ...initial, capacity_seated: String(initial.capacity_seated), capacity_floating: String(initial.capacity_floating), price_full_day: String(initial.price_full_day), price_half_day: String(initial.price_half_day), amenities: initial.amenities.join(", ") }
+    : { name: "", component_ids: [], capacity_seated: "", capacity_floating: "", price_full_day: "", price_half_day: "", amenities: "", is_active: true });
+  const { run, pending, fieldErrors } = useAction(saveCombinedHall, { success: "Combined hall saved", onSuccess: () => setOpen(false) });
+  const set = (k: keyof CombinedT) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const picked = halls.filter((h) => f.component_ids.includes(h.id));
+  const venue = picked[0]?.venue_id;
+  const sum = (k: "capacity_seated" | "capacity_floating" | "price_full_day" | "price_half_day") => picked.reduce((s, h) => s + Number(h[k]), 0);
+  const toggle = (id: string, on: boolean) => {
+    const ids = on ? [...f.component_ids, id] : f.component_ids.filter((x) => x !== id);
+    const next = halls.filter((h) => ids.includes(h.id));
+    // Suggest a name and totals while they are still untouched.
+    const auto = !initial && (!f.name || f.name === picked.map((h) => h.name).join(" + "));
+    setF({ ...f, component_ids: ids, ...(auto ? { name: next.map((h) => h.name).join(" + ") } : {}) });
+  };
+  const byVenue = Object.entries(halls.reduce<Record<string, PhysicalHall[]>>((a, h) => ({ ...a, [h.venue]: [...(a[h.venue] ?? []), h] }), {}));
+  return (
+    <Shell title="Combine halls" edit={!!initial} open={open} setOpen={setOpen} pending={pending} formId="combo-form" trigger={<><Combine /> Combine halls</>}>
+      <form id="combo-form" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => {
+        e.preventDefault();
+        run({ ...f, amenities: f.amenities.split(",").map((a) => a.trim()).filter(Boolean) });
+      }}>
+        <Field label="Halls to combine" error={fieldErrors.component_ids} hint="Pick two or more halls in the same venue, e.g. halls separated by a removable partition." className="sm:col-span-2">
+          <div className="max-h-48 space-y-3 overflow-y-auto rounded-lg border p-3">
+            {byVenue.map(([v, hs]) => (
+              <div key={v}>
+                <div className="mb-1.5 text-xs font-medium text-muted-foreground">{v}</div>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {hs.map((h) => {
+                    const disabled = !!venue && h.venue_id !== venue;
+                    return (
+                      <label key={h.id} className={`flex items-center gap-2 text-sm ${disabled ? "opacity-40" : ""}`}>
+                        <Checkbox checked={f.component_ids.includes(h.id)} disabled={disabled} onCheckedChange={(v) => toggle(h.id, !!v)} /> {h.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Field>
+        <Field label="Combined hall name" error={fieldErrors.name} required className="sm:col-span-2"><Input value={f.name} onChange={set("name")} placeholder="Grand Hall" required /></Field>
+        <Field label="Seated capacity" error={fieldErrors.capacity_seated} required hint={picked.length > 1 ? `Halls add up to ${sum("capacity_seated")}` : undefined}><Input type="number" min={0} value={f.capacity_seated} onChange={set("capacity_seated")} required /></Field>
+        <Field label="Floating capacity" error={fieldErrors.capacity_floating} required hint={picked.length > 1 ? `Halls add up to ${sum("capacity_floating")}` : undefined}><Input type="number" min={0} value={f.capacity_floating} onChange={set("capacity_floating")} required /></Field>
+        <Field label={`Full-day price (${currency})`} error={fieldErrors.price_full_day} required hint={picked.length > 1 ? `Separately: ${sum("price_full_day").toLocaleString()}` : undefined}><Input type="number" min={0} value={f.price_full_day} onChange={set("price_full_day")} required /></Field>
+        <Field label={`Half-day price (${currency})`} error={fieldErrors.price_half_day} required hint={picked.length > 1 ? `Separately: ${sum("price_half_day").toLocaleString()}` : undefined}><Input type="number" min={0} value={f.price_half_day} onChange={set("price_half_day")} required /></Field>
+        <Field label="Amenities" hint="Comma separated" className="sm:col-span-2"><Input value={f.amenities} onChange={set("amenities")} placeholder="AC, Stage, Dining hall, Parking" /></Field>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={f.is_active} onCheckedChange={(v) => setF({ ...f, is_active: !!v })} /> Active (bookable)</label>
+        <p className="text-xs text-muted-foreground sm:col-span-2">Booking the combined hall reserves every hall in it. While any of those halls is booked or on hold, the combined hall is unavailable, and the other way round.</p>
       </form>
     </Shell>
   );

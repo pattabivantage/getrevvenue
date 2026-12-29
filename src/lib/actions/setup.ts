@@ -95,6 +95,32 @@ export async function saveHall(input: z.input<typeof hall>): Promise<ActionResul
   return { ok: true, data: { id: data.id } };
 }
 
+// ------------------------------------------------------------ combined halls
+// Two or more halls of one venue sold together (e.g. a partition removed). Bookings of a
+// combined hall reserve each of its halls, so they can never be double-booked.
+const combinedHall = z.object({
+  id: z.uuid().optional(),
+  name: z.string().trim().min(2, "Hall name is required").max(100),
+  component_ids: z.array(z.uuid()).min(2, "Pick at least two halls to combine").max(20),
+  capacity_seated: z.coerce.number().int().min(0).max(100000),
+  capacity_floating: z.coerce.number().int().min(0).max(100000),
+  price_full_day: z.coerce.number().min(0, "Price cannot be negative"),
+  price_half_day: z.coerce.number().min(0, "Price cannot be negative"),
+  amenities: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
+  is_active: z.boolean().default(true),
+});
+
+export async function saveCombinedHall(input: z.input<typeof combinedHall>): Promise<ActionResult<{ id: string }>> {
+  const ctx = await requireTenant();
+  const parsed = combinedHall.safeParse(input);
+  if (!parsed.success) return zodErrors(parsed.error.issues);
+  const { data, error } = await ctx.supabase.rpc("save_combined_hall", { p_tenant: ctx.tenant.id, p: parsed.data });
+  if (error) return { ok: false, error: friendlyError(error) };
+  revalidatePath("/halls");
+  revalidatePath("/bookings");
+  return { ok: true, data: { id: data as string } };
+}
+
 // ------------------------------------------------------------ settings
 const settings = z.object({
   name: z.string().trim().min(2).max(120),
