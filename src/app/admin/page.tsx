@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Building2, ShieldCheck, Users, CalendarCheck, DoorOpen, Inbox } from "lucide-react";
 import { getContext } from "@/lib/context";
@@ -9,8 +8,10 @@ import { TenantStatusButton } from "./tenant-status";
 import { NewBusiness } from "./new-business";
 import { DemoStatusSelect } from "./demo-status";
 import { formatPhone } from "@/lib/phone";
-import { signOut } from "@/lib/actions/auth";
+import { adminSignOut } from "@/lib/actions/auth";
 import { BRAND } from "@/lib/brand";
+import { ResetRequests } from "@/components/app/reset-requests";
+import { AdminChangePassword } from "./change-password";
 
 export const metadata = { title: "SaaS Admin" };
 type D = { id: string; full_name: string; business_name: string; phone: string; email: string | null; city: string | null; venues: string | null; message: string | null; source: string | null; status: "new" | "contacted" | "closed"; created_at: string };
@@ -18,13 +19,16 @@ type T = { id: string; name: string; plan: string; status: string; currency: str
 
 export default async function AdminPage() {
   const ctx = await getContext();
-  if (!ctx) redirect("/login?next=/admin");
-  if (!ctx.user.is_super_admin) redirect("/dashboard?denied=1");
-  const [{ data, error }, { data: demos, error: demoError }] = await Promise.all([
+  if (!ctx?.user.is_super_admin) redirect("/admin/login");
+  const [{ data, error }, { data: demos, error: demoError }, { data: resets }] = await Promise.all([
     ctx.supabase.rpc("platform_overview"),
     ctx.supabase.from("demo_requests").select("id, full_name, business_name, phone, email, city, venues, message, source, status, created_at")
       .order("created_at", { ascending: false }).limit(200),
+    ctx.supabase.from("password_reset_requests").select("id, user_id, phone, created_at, user:users!password_reset_requests_user_id_fkey(full_name)")
+      .eq("status", "open").order("created_at"),
   ]);
+  const requests = ((resets ?? []) as unknown as { id: string; user_id: string; phone: string; created_at: string; user: { full_name: string | null } | null }[])
+    .map((r) => ({ id: r.id, user_id: r.user_id, phone: formatPhone(r.phone), created_at: r.created_at, name: r.user?.full_name ?? formatPhone(r.phone) }));
   if (error) throw new Error(error.message);
   if (demoError) throw new Error(demoError.message);
   const demoRows = (demos ?? []) as D[];
@@ -35,11 +39,12 @@ export default async function AdminPage() {
       <header className="flex h-14 items-center gap-3 border-b bg-sidebar px-6 text-white">
         <ShieldCheck className="size-5 text-amber-300" /><span className="font-semibold">{BRAND.name} Platform Admin</span>
         <div className="flex-1" />
-        {ctx.tenant && <Link href="/dashboard" className="text-sm text-white/70 hover:text-white">Back to app</Link>}
-        <form action={signOut}><button className="text-sm text-white/70 hover:text-white">Sign out</button></form>
+        <AdminChangePassword />
+        <form action={adminSignOut}><button className="text-sm text-white/70 hover:text-white">Sign out</button></form>
       </header>
       <main className="mx-auto max-w-7xl px-6 py-8">
         <PageHeader title="Platform overview" description={`All businesses on ${BRAND.name}. Business data stays isolated; this view shows only aggregates.`} actions={<NewBusiness />} />
+        <ResetRequests requests={requests} />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard label="Businesses" value={o.tenants} icon={Building2} hint={`${o.active_tenants} active`} />
           <KpiCard label="Users" value={o.users} icon={Users} />

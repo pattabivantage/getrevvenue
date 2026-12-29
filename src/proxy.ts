@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 /** Pages anyone can open: sign-in and the marketing site. "/" is matched exactly. */
-const PUBLIC = ["/login", "/features", "/pricing", "/blog", "/demo", "/robots.txt", "/sitemap.xml"];
+const PUBLIC = ["/login", "/forgot-password", "/admin/login", "/features", "/pricing", "/blog", "/demo", "/robots.txt", "/sitemap.xml"];
 const isPublicPath = (path: string) => path === "/" || PUBLIC.some((p) => path === p || path.startsWith(`${p}/`));
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */
@@ -28,8 +28,14 @@ export async function proxy(request: NextRequest) {
 
   if (!data.user && !isPublic && !path.startsWith("/api")) {
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.searchParams.set("next", path);
+    // The platform admin area has its own sign-in page.
+    if (path === "/admin" || path.startsWith("/admin/")) {
+      url.pathname = "/admin/login";
+      url.search = "";
+    } else {
+      url.pathname = "/login";
+      url.searchParams.set("next", path);
+    }
     return NextResponse.redirect(url);
   }
   // Signed-in users skip the sign-in page and the home page and go straight to the app.

@@ -73,6 +73,12 @@ async function main() {
   // ---------------------------------------------------------------- users
   const superId = await createUser("superadmin@getrevvenue.test", "Platform Admin", "+91 98400 00000");
   must(await admin.from("users").update({ is_super_admin: true }).eq("id", superId), "super admin flag");
+  // Platform admin login for /admin/login: username "admin", password "admin123".
+  const platformAdmin = await admin.auth.admin.createUser({
+    email: "admin@admin.getrevvenue.invalid", password: "admin123", email_confirm: true, user_metadata: { full_name: "Platform Admin" },
+  });
+  if (platformAdmin.error) throw new Error(`createUser admin: ${platformAdmin.error.message}`);
+  must(await admin.from("users").update({ is_super_admin: true }).eq("id", platformAdmin.data.user.id), "platform admin flag");
 
   const U = {
     owner: await createUser("owner@royalorchid.test", "Rajesh Krishnan", "+91 98400 11111"),

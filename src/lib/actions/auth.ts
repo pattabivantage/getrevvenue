@@ -3,7 +3,7 @@ import { z } from "zod";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { phoneField } from "@/lib/phone";
+import { adminEmailFor, phoneField } from "@/lib/phone";
 import { getContext, TENANT_COOKIE, BRANCH_COOKIE } from "@/lib/context";
 import { type ActionResult, zodErrors } from "@/lib/action-result";
 
@@ -27,6 +27,36 @@ export async function signIn(input: { phone: string; password: string }): Promis
   jar.delete(TENANT_COOKIE);
   jar.delete(BRANCH_COOKIE);
   return { ok: true };
+}
+
+const adminCredentials = z.object({
+  username: z.string().trim().min(1, "Enter the username").max(64).regex(/^[a-zA-Z0-9._-]+$/, "Letters, numbers, dot, dash or underscore only"),
+  password: z.string().min(1, "Enter the password"),
+});
+const ADMIN_WRONG = "Username or password is incorrect.";
+
+/** Platform admin sign-in at /admin/login. Only accounts flagged as super admin are let in. */
+export async function adminSignIn(input: { username: string; password: string }): Promise<ActionResult> {
+  const parsed = adminCredentials.safeParse(input);
+  if (!parsed.success) return zodErrors(parsed.error.issues);
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithPassword({ email: adminEmailFor(parsed.data.username), password: parsed.data.password });
+  if (error) return { ok: false, error: error.message === "Invalid login credentials" ? ADMIN_WRONG : error.message };
+  const { data: profile } = await supabase.from("users").select("is_super_admin").eq("id", data.user.id).single();
+  if (!profile?.is_super_admin) {
+    await supabase.auth.signOut();
+    return { ok: false, error: ADMIN_WRONG };
+  }
+  const jar = await cookies();
+  jar.delete(TENANT_COOKIE);
+  jar.delete(BRANCH_COOKIE);
+  return { ok: true };
+}
+
+export async function adminSignOut() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/admin/login");
 }
 
 export async function signOut() {

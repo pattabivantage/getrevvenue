@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   LayoutDashboard, CalendarSearch, Sparkles, Inbox, KanbanSquare, Users, FileText, CalendarDays, Receipt,
-  Wallet, BarChart3, Building2, Landmark, DoorOpen, Settings, ShieldCheck, Menu, LogOut, ChevronsUpDown, Plus, UserCog,
+  Wallet, BarChart3, Building2, Landmark, DoorOpen, Settings, Menu, LogOut, ChevronsUpDown, Plus, UserCog, KeyRound,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { initials } from "@/lib/format";
 import { toast } from "sonner";
 import { LinkButton } from "./link-button";
 import { Logo } from "@/components/app/logo";
+import { ChangePasswordDialog } from "@/components/app/password-dialogs";
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; cap?: Capability };
 const NAV: { group: string; items: NavItem[] }[] = [
@@ -65,7 +66,7 @@ function Brand() {
   );
 }
 
-function Nav({ role, isSuper, onNavigate }: { role: Role; isSuper: boolean; onNavigate?: () => void }) {
+function Nav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
   const pathname = usePathname();
   const active = (href: string) => pathname === href || (href !== "/settings" && pathname.startsWith(href + "/"));
   return (
@@ -91,14 +92,6 @@ function Nav({ role, isSuper, onNavigate }: { role: Role; isSuper: boolean; onNa
           </div>
         );
       })}
-      {isSuper && (
-        <div>
-          <div className="mb-1.5 px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/45">Platform</div>
-          <Link href="/admin" onClick={onNavigate} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13.5px] text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white">
-            <ShieldCheck className="size-4 opacity-70" /> SaaS Admin
-          </Link>
-        </div>
-      )}
     </nav>
   );
 }
@@ -107,6 +100,7 @@ export function AppShell({ user, role, tenant, tenants, branches, branchId, chil
   const router = useRouter();
   const [pending, start] = useTransition();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   const change = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
@@ -129,7 +123,7 @@ export function AppShell({ user, role, tenant, tenants, branches, branchId, chil
           <ChevronsUpDown className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 opacity-60" />
         </div>
       </div>
-      <Nav role={role} isSuper={user.is_super_admin} onNavigate={onNavigate} />
+      <Nav role={role} onNavigate={onNavigate} />
       <div className="border-t border-sidebar-border p-3 text-[11px] text-sidebar-foreground/50">
         Signed in as {ROLE_LABELS[role]}
       </div>
@@ -190,11 +184,12 @@ export function AppShell({ user, role, tenant, tenants, branches, branchId, chil
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               {can(role, "admin") && <DropdownMenuItem onClick={() => router.push("/settings")}><Settings /> Business settings</DropdownMenuItem>}
-              {user.is_super_admin && <DropdownMenuItem onClick={() => router.push("/admin")}><ShieldCheck /> SaaS Admin</DropdownMenuItem>}
+              <DropdownMenuItem onClick={() => setPasswordOpen(true)}><KeyRound /> Change password</DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={() => start(() => signOut())}><LogOut /> Sign out</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
         </header>
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>

@@ -8,6 +8,13 @@ import { z } from "zod";
 export const PHONE_LOGIN_DOMAIN = "mobile.getrevvenue.invalid";
 
 /**
+ * The platform admin signs in at /admin/login with a username instead of a mobile number.
+ * The username maps to an internal address on this domain (e.g. "admin" → admin@admin.getrevvenue.invalid).
+ */
+export const ADMIN_LOGIN_DOMAIN = "admin.getrevvenue.invalid";
+export const adminEmailFor = (username: string) => `${username.trim().toLowerCase()}@${ADMIN_LOGIN_DOMAIN}`;
+
+/**
  * Normalises a mobile number to E.164 (e.g. "+919840011111").
  * A bare 10-digit number (or one with a leading 0) is taken as Indian (+91).
  * Returns null when the input cannot be a valid number.
