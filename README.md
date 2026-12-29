@@ -31,6 +31,8 @@ Useful scripts:
 | `npm run verify` | Runs 46 security and integrity checks against the running database (tenant isolation, role limits, double booking under concurrency, overpayment and so on) |
 | `npm run typecheck` / `npm run lint` / `npm run build` | Static checks and the production build |
 
+**Demo business.** `npx tsx scripts/seed-demo.ts` adds "Orchid Celebrations (Demo)" (2 branches, 5 halls, 26 customers, leads, enquiries, quotations, past and upcoming bookings with invoices and payments) to any database without touching other businesses. Logins are mobile numbers 9000000001 (owner), …02 (branch manager), …03 (sales), …04 (accounts), all with password `Demo@12345`. `--remove` deletes it again. For the live database put the live Supabase settings in a file, then run with `DEMO_ENV_FILE=<file> ALLOW_REMOTE_SEED=1`.
+
 ## 2. Environment variables
 
 The template is `.env.example`:
