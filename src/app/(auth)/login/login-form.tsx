@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,7 @@ export function LoginForm({ next }: { next: string }) {
         <Field label="Password" error={fieldErrors.password}>
           <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </Field>
+        <Link href="/forgot-password" className="-mt-2 justify-self-end text-xs text-primary hover:underline">Forgot password?</Link>
         <Button type="submit" size="lg" disabled={pending}>{pending && <Loader2 className="animate-spin" />} Sign in</Button>
       </form>
       <p className="mt-4 text-sm text-muted-foreground">No login yet? Your business owner or {BRAND.name} support can create one for you.</p>

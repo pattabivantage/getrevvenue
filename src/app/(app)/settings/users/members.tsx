@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Loader2, Pencil, UserPlus } from "lucide-react";
+import { KeyRound, Loader2, Pencil, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,6 +9,7 @@ import { useAction } from "@/hooks/use-action";
 import { addMember, removeMember, updateMember } from "@/lib/actions/team";
 import { ROLE_LABELS, type Role } from "@/lib/permissions";
 import { BRAND } from "@/lib/brand";
+import { ResetPasswordDialog } from "@/components/app/password-dialogs";
 
 const roleOptions = (isOwner: boolean) => (Object.keys(ROLE_LABELS) as Role[]).filter((r) => isOwner || r !== "business_owner");
 
@@ -41,8 +42,10 @@ export function AddMember({ branches, isOwner }: { branches: { id: string; name:
   );
 }
 
-export function MemberRow({ member, branches, isOwner }: { member: { id: string; role_key: Role; branch_id: string | null; status: "active" | "suspended"; name: string }; branches: { id: string; name: string }[]; isOwner: boolean }) {
+export function MemberRow({ member, branches, isOwner }: { member: { id: string; user_id: string; role_key: Role; branch_id: string | null; status: "active" | "suspended"; name: string }; branches: { id: string; name: string }[]; isOwner: boolean }) {
   const [open, setOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const canReset = isOwner || member.role_key !== "business_owner";
   const [f, setF] = useState({ role_key: member.role_key, branch_id: member.branch_id ?? "", status: member.status });
   const upd = useAction(updateMember, { onSuccess: () => setOpen(false) });
   const rem = useAction(removeMember, { onSuccess: () => setOpen(false) });
@@ -57,12 +60,19 @@ export function MemberRow({ member, branches, isOwner }: { member: { id: string;
             <Field label="Branch scope"><NativeSelect value={f.branch_id} onChange={(e) => setF({ ...f, branch_id: e.target.value })}><option value="">All branches</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</NativeSelect></Field>
             <Field label="Status"><NativeSelect value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as "active" })}><option value="active">Active</option><option value="suspended">Suspended</option></NativeSelect></Field>
           </div>
+          {canReset && (
+            <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
+              <span className="text-muted-foreground">Forgot their password?</span>
+              <Button size="sm" variant="outline" onClick={() => { setOpen(false); setResetOpen(true); }}><KeyRound /> Reset password</Button>
+            </div>
+          )}
           <DialogFooter className="sm:justify-between">
             <Button variant="destructive" disabled={rem.pending} onClick={() => { if (confirm(`Remove ${member.name} from this business?`)) rem.run(member.id); }}>Remove</Button>
             <Button disabled={upd.pending} onClick={() => upd.run({ id: member.id, role_key: f.role_key, branch_id: f.branch_id || null, status: f.status })}>{upd.pending && <Loader2 className="animate-spin" />} Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {canReset && <ResetPasswordDialog userId={member.user_id} name={member.name} open={resetOpen} onOpenChange={setResetOpen} />}
     </>
   );
 }
