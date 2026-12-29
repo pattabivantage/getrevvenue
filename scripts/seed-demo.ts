@@ -132,6 +132,8 @@ async function add() {
   }
   const owner = await signIn(ACCOUNTS.owner.phone);
   must(await owner.from("tenants").update({ onboarding_completed: true }).eq("id", tA), "onboarding");
+  // Demo flag (AI off, passwords and team locked). Only the service role may set it.
+  must(await admin.from("tenants").update({ is_demo: true }).eq("id", tA), "demo flag");
 
   const brs = must(await owner.from("branches").insert([
     { tenant_id: tA, name: "Chennai – Anna Nagar", code: "CHN", city: "Chennai", state: "Tamil Nadu", address: "2nd Avenue, Anna Nagar, Chennai 600040" },

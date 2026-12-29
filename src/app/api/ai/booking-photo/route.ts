@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getContext } from "@/lib/context";
+import { DEMO_NO_AI, getContext } from "@/lib/context";
 import { can } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/server";
 import { toAIError } from "@/lib/ai/client";
@@ -19,6 +19,7 @@ export async function POST(req: Request) {
   if (!ctx) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   if (!ctx.tenant || !ctx.role) return NextResponse.json({ error: "No active business" }, { status: 403 });
   if (!can(ctx.role, "sales")) return NextResponse.json({ error: "Your role cannot create bookings" }, { status: 403 });
+  if (ctx.tenant.is_demo) return NextResponse.json({ error: DEMO_NO_AI }, { status: 403 });
 
   let file: File | null = null;
   try { file = (await req.formData()).get("photo") as File | null; } catch { /* not form data */ }

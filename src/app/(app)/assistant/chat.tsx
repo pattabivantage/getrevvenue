@@ -77,7 +77,7 @@ export function Chat({ conversations, conversationId, initial, loc, aiReady, tax
                 <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-primary to-sidebar text-white shadow-lg"><Sparkles className="size-6" /></div>
                 <h1 className="mt-4 text-xl font-semibold">AI Business Assistant</h1>
                 <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Ask about bookings, enquiries, leads, revenue or availability. It only sees this business&apos;s data, and anything it drafts needs your approval before it&apos;s saved.</p>
-                {!aiReady && <p className="mx-auto mt-4 max-w-md rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">AI is not configured on the server. Set ANTHROPIC_API_KEY to enable it.</p>}
+                {!aiReady && <p className="mx-auto mt-4 max-w-md rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">AI is not configured on the server. Set the AI provider&apos;s API key to enable it.</p>}
                 <div className="mt-6 grid gap-2 sm:grid-cols-2">
                   {PROMPTS.map((p) => <button key={p} onClick={() => send(p)} className="rounded-lg border bg-card px-3 py-2.5 text-left text-sm hover:border-primary hover:text-primary">{p}</button>)}
                 </div>

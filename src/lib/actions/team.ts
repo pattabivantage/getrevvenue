@@ -1,7 +1,7 @@
 "use server";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { requireTenant } from "@/lib/context";
+import { DEMO_LOCKED, requireTenant } from "@/lib/context";
 import { createAdminClient } from "@/lib/supabase/server";
 import { can, type Role } from "@/lib/permissions";
 import { type ActionResult, friendlyError, zodErrors } from "@/lib/action-result";
@@ -24,6 +24,7 @@ const member = z.object({
  */
 export async function addMember(input: z.input<typeof member>): Promise<ActionResult> {
   const ctx = await requireTenant();
+  if (ctx.tenant.is_demo) return { ok: false, error: DEMO_LOCKED };
   if (!can(ctx.role, "admin")) return { ok: false, error: "Only owners and admins can add team members." };
   const parsed = member.safeParse(input);
   if (!parsed.success) return zodErrors(parsed.error.issues);
@@ -51,6 +52,7 @@ export async function addMember(input: z.input<typeof member>): Promise<ActionRe
 
 export async function updateMember(input: { id: string; role_key: Role; branch_id?: string | null; status: "active" | "suspended" }): Promise<ActionResult> {
   const ctx = await requireTenant();
+  if (ctx.tenant.is_demo) return { ok: false, error: DEMO_LOCKED };
   const parsed = z.object({ id: z.uuid(), role_key: z.enum(ROLES), branch_id: z.uuid().nullish(), status: z.enum(["active", "suspended"]) }).safeParse(input);
   if (!parsed.success) return zodErrors(parsed.error.issues);
   const { id, ...row } = parsed.data;
@@ -64,6 +66,7 @@ export async function updateMember(input: { id: string; role_key: Role; branch_i
 
 export async function removeMember(id: string): Promise<ActionResult> {
   const ctx = await requireTenant();
+  if (ctx.tenant.is_demo) return { ok: false, error: DEMO_LOCKED };
   const { data, error } = await ctx.supabase.from("tenant_memberships").delete().eq("id", id).eq("tenant_id", ctx.tenant.id).select("id");
   if (error) return { ok: false, error: friendlyError(error) };
   if (!data?.length) return { ok: false, error: "Only owners and admins can remove members." };

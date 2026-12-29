@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { LinkButton } from "./link-button";
 import { Logo } from "@/components/app/logo";
 import { ChangePasswordDialog } from "@/components/app/password-dialogs";
+import { AIEnabledProvider } from "@/components/app/ai-enabled";
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; cap?: Capability };
 const NAV: { group: string; items: NavItem[] }[] = [
@@ -53,7 +54,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
 export type ShellProps = {
   user: { full_name: string | null; contact: string; is_super_admin: boolean };
   role: Role;
-  tenant: { id: string; name: string; currency: string };
+  tenant: { id: string; name: string; currency: string; is_demo: boolean };
   tenants: { id: string; name: string }[];
   branches: { id: string; name: string }[];
   branchId: string | null;
@@ -66,13 +67,13 @@ function Brand() {
   );
 }
 
-function Nav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
+function Nav({ role, ai, onNavigate }: { role: Role; ai: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const active = (href: string) => pathname === href || (href !== "/settings" && pathname.startsWith(href + "/"));
   return (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
       {NAV.map((g) => {
-        const items = g.items.filter((i) => !i.cap || can(role, i.cap));
+        const items = g.items.filter((i) => (!i.cap || can(role, i.cap)) && (ai || i.href !== "/assistant"));
         if (!items.length) return null;
         return (
           <div key={g.group}>
@@ -123,7 +124,7 @@ export function AppShell({ user, role, tenant, tenants, branches, branchId, chil
           <ChevronsUpDown className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 opacity-60" />
         </div>
       </div>
-      <Nav role={role} onNavigate={onNavigate} />
+      <Nav role={role} ai={!tenant.is_demo} onNavigate={onNavigate} />
       <div className="border-t border-sidebar-border p-3 text-[11px] text-sidebar-foreground/50">
         Signed in as {ROLE_LABELS[role]}
       </div>
@@ -147,6 +148,7 @@ export function AppShell({ user, role, tenant, tenants, branches, branchId, chil
 
           <div className="hidden min-w-0 items-center gap-2 text-sm sm:flex">
             <span className="truncate font-medium">{tenant.name}</span>
+            {tenant.is_demo && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">Demo · AI off</span>}
             <span className="text-muted-foreground">/</span>
           </div>
           <div className="relative">
@@ -184,14 +186,14 @@ export function AppShell({ user, role, tenant, tenants, branches, branchId, chil
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               {can(role, "admin") && <DropdownMenuItem onClick={() => router.push("/settings")}><Settings /> Business settings</DropdownMenuItem>}
-              <DropdownMenuItem onClick={() => setPasswordOpen(true)}><KeyRound /> Change password</DropdownMenuItem>
+              {!tenant.is_demo && <DropdownMenuItem onClick={() => setPasswordOpen(true)}><KeyRound /> Change password</DropdownMenuItem>}
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={() => start(() => signOut())}><LogOut /> Sign out</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-8"><AIEnabledProvider value={!tenant.is_demo}>{children}</AIEnabledProvider></main>
       </div>
     </div>
   );

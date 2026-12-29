@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
-import { getContext } from "@/lib/context";
+import { DEMO_LOCKED, getContext } from "@/lib/context";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { phoneField } from "@/lib/phone";
 import { type ActionResult, friendlyError, zodErrors } from "@/lib/action-result";
@@ -20,6 +20,7 @@ const change = z.object({
 export async function changePassword(input: z.input<typeof change>): Promise<ActionResult> {
   const ctx = await getContext();
   if (!ctx) return { ok: false, error: "Not signed in" };
+  if (ctx.tenant?.is_demo) return { ok: false, error: DEMO_LOCKED };
   const parsed = change.safeParse(input);
   if (!parsed.success) return zodErrors(parsed.error.issues);
 
@@ -54,6 +55,7 @@ const reset = z.object({ user_id: z.uuid(), password: newPassword });
 export async function resetUserPassword(input: z.input<typeof reset>): Promise<ActionResult> {
   const ctx = await getContext();
   if (!ctx) return { ok: false, error: "Not signed in" };
+  if (ctx.tenant?.is_demo) return { ok: false, error: DEMO_LOCKED };
   const parsed = reset.safeParse(input);
   if (!parsed.success) return zodErrors(parsed.error.issues);
   const { data: allowed, error: checkError } = await ctx.supabase.rpc("can_reset_password", { p_user: parsed.data.user_id });
@@ -74,6 +76,7 @@ export async function resetUserPassword(input: z.input<typeof reset>): Promise<A
 export async function dismissResetRequest(id: string): Promise<ActionResult> {
   const ctx = await getContext();
   if (!ctx) return { ok: false, error: "Not signed in" };
+  if (ctx.tenant?.is_demo) return { ok: false, error: DEMO_LOCKED };
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Invalid request" };
   const { data, error } = await ctx.supabase.from("password_reset_requests")
     .update({ status: "dismissed", resolved_at: new Date().toISOString(), resolved_by: ctx.user.id })

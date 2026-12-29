@@ -1,4 +1,5 @@
 "use client";
+import { useAIEnabled } from "@/components/app/ai-enabled";
 import Link from "next/link";
 import { useState } from "react";
 import { CalendarDays, Loader2, Plus, Sparkles, Users } from "lucide-react";
@@ -69,7 +70,12 @@ export function PipelineBoard({ leads, loc, canEdit, today }: { leads: Lead[]; l
 
 type Ranking = { ranked: { lead_id: string; score: number; priority: string; reason: string }[]; overview: string };
 
-export function PrioritizeButton({ titles }: { titles: Record<string, string> }) {
+/** Hidden when AI is off for this business (demo). */
+export function PrioritizeButton(props: Parameters<typeof PrioritizeButtonInner>[0]) {
+  return useAIEnabled() ? <PrioritizeButtonInner {...props} /> : null;
+}
+
+function PrioritizeButtonInner({ titles }: { titles: Record<string, string> }) {
   const [open, setOpen] = useState(false);
   const ai = useAI<Ranking>();
   return (

@@ -21,7 +21,7 @@ async function AuthedShell({ children }: { children: React.ReactNode }) {
     <AppShell
       user={{ full_name: ctx.user.full_name, contact: userContact(ctx.user), is_super_admin: ctx.user.is_super_admin }}
       role={ctx.role}
-      tenant={{ id: ctx.tenant.id, name: ctx.tenant.name, currency: ctx.tenant.currency }}
+      tenant={{ id: ctx.tenant.id, name: ctx.tenant.name, currency: ctx.tenant.currency, is_demo: !!ctx.tenant.is_demo }}
       tenants={ctx.memberships.map((m) => m.tenant)}
       branches={ctx.branches}
       branchId={ctx.branchId}

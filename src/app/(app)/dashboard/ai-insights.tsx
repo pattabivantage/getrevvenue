@@ -1,11 +1,17 @@
 "use client";
+import { useAIEnabled } from "@/components/app/ai-enabled";
 import { Loader2, Sparkles, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAI } from "@/hooks/use-action";
 
 type Summary = { headline: string; highlights: string[]; risks: string[]; recommendations: string[] };
 
+/** Hidden when AI is off for this business (demo). */
 export function AIInsights() {
+  return useAIEnabled() ? <AIInsightsInner  /> : null;
+}
+
+function AIInsightsInner() {
   const { call, loading, data, error } = useAI<Summary>();
   return (
     <section className="relative overflow-hidden rounded-xl border bg-gradient-to-br from-accent/80 via-card to-amber-50/60 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">

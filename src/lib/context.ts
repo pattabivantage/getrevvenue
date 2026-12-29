@@ -15,7 +15,12 @@ export type Tenant = {
   tax_enabled: boolean; prices_include_tax: boolean; invoice_prefix: string; quotation_prefix: string; booking_prefix: string;
   hold_minutes: number; onboarding_completed: boolean; plan: string;
   booking_buffer_minutes: number; half_day_hours: number;
+  /** A shared demo business: AI is off, and passwords and the team can't be changed. */
+  is_demo: boolean;
 };
+
+export const DEMO_LOCKED = "This is a shared demo account, so this can't be changed here.";
+export const DEMO_NO_AI = "AI features are turned off in the demo account.";
 export type Branch = { id: string; name: string; city: string | null };
 export type Membership = { tenant_id: string; role_key: Role; tenant: { id: string; name: string } };
 

@@ -1,4 +1,5 @@
 "use client";
+import { useAIEnabled } from "@/components/app/ai-enabled";
 import { useRef, useState } from "react";
 import { Camera, ImageUp, Loader2, ScanText, X } from "lucide-react";
 import { toast } from "sonner";
@@ -26,7 +27,12 @@ async function shrink(file: File, maxSide = 2000): Promise<Blob> {
 }
 
 /** "Fill from paper order": take or upload a photo; Claude reads it and the form is filled for checking. */
-export function OrderPhotoPicker({ photo, onRead, onRemove }: {
+/** Hidden when AI is off for this business (demo). */
+export function OrderPhotoPicker(props: Parameters<typeof OrderPhotoPickerInner>[0]) {
+  return useAIEnabled() ? <OrderPhotoPickerInner {...props} /> : null;
+}
+
+function OrderPhotoPickerInner({ photo, onRead, onRemove }: {
   photo: OrderPhoto | null;
   onRead: (photo: OrderPhoto, fields: OrderFields | null) => void;
   onRemove: () => void;

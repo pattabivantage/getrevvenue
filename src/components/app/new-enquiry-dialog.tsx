@@ -1,4 +1,5 @@
 "use client";
+import { useAIEnabled } from "@/components/app/ai-enabled";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Sparkles, UserCheck } from "lucide-react";
@@ -28,6 +29,7 @@ export function NewEnquiryDialog({ open, onOpenChange, hall, date, slot, loc }: 
   const [e, setE] = useState({ event_type: "Wedding", guest_count: "", budget: "", message: "" });
   const [raw, setRaw] = useState("");
   const ai = useAI<EnquiryExtraction>();
+  const aiOn = useAIEnabled();
 
   async function lookup() {
     if (c.mobile.replace(/\D/g, "").length < 7) return;
@@ -79,14 +81,14 @@ export function NewEnquiryDialog({ open, onOpenChange, hall, date, slot, loc }: 
           <DialogDescription>{hall.branch_name} · {dateOnly(date, loc, "long")} · {SLOT_LABEL[slot]}. Creating an enquiry does not reserve the hall.</DialogDescription>
         </DialogHeader>
 
-        <details className="rounded-lg border bg-muted/30 p-3">
+        {aiOn && <details className="rounded-lg border bg-muted/30 p-3">
           <summary className="cursor-pointer text-sm font-medium"><Sparkles className="mr-1 inline size-3.5 text-primary" />Paste a WhatsApp / email message and let AI fill the form</summary>
           <Textarea className="mt-3" rows={3} value={raw} onChange={(ev) => setRaw(ev.target.value)} placeholder="Hi, I'm looking for a hall for my daughter's wedding, ~800 guests…" />
           <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={aiFill} disabled={ai.loading || raw.trim().length < 10}>
             {ai.loading ? <Loader2 className="animate-spin" /> : <Sparkles />} Extract details
           </Button>
           {ai.data && <p className="mt-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">AI summary:</span> {ai.data.summary} (urgency: {ai.data.urgency})</p>}
-        </details>
+        </details>}
 
         <div className="grid gap-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Customer</div>

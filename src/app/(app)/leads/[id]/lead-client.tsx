@@ -1,4 +1,5 @@
 "use client";
+import { useAIEnabled } from "@/components/app/ai-enabled";
 import { useState } from "react";
 import { Copy, Loader2, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -46,7 +47,12 @@ export function ActivityComposer({ leadId, initial = "", initialType = "note" }:
 type Insight = { summary: string; score: number; priority: string; reasons: string[]; next_action: string };
 type FollowUp = { channel: string; subject: string | null; message: string };
 
-export function LeadAI({ leadId, canEdit, summary, score }: { leadId: string; canEdit: boolean; summary: string | null; score: number | null }) {
+/** Hidden when AI is off for this business (demo). */
+export function LeadAI(props: Parameters<typeof LeadAIInner>[0]) {
+  return useAIEnabled() ? <LeadAIInner {...props} /> : null;
+}
+
+function LeadAIInner({ leadId, canEdit, summary, score }: { leadId: string; canEdit: boolean; summary: string | null; score: number | null }) {
   const router = useRouter();
   const insight = useAI<Insight>();
   const follow = useAI<FollowUp>();

@@ -1,4 +1,5 @@
 "use client";
+import { useAIEnabled } from "@/components/app/ai-enabled";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
@@ -32,6 +33,7 @@ export function QuotationBuilder({ loc, customers, branches, halls, enquiry, tax
   const [services, setServices] = useState(enquiry?.message ?? "");
   const [aiUsed, setAiUsed] = useState(false);
   const ai = useAI<Suggestion>();
+  const aiOn = useAIEnabled();
   const save = useAction(saveQuotation, { success: "Quotation saved", onSuccess: (d) => router.push(`/quotations/${d!.id}`), refresh: false });
 
   const branchHalls = halls.filter((h) => h.branch_id === head.branch_id);
@@ -113,13 +115,13 @@ export function QuotationBuilder({ loc, customers, branches, halls, enquiry, tax
           </div>
         </Section>
 
-        <Section title="AI quotation suggestion" description="Describe requested services; AI drafts lines using your hall pricing. Nothing is saved until you click Save.">
+        {aiOn && <Section title="AI quotation suggestion" description="Describe requested services; AI drafts lines using your hall pricing. Nothing is saved until you click Save.">
           <Textarea rows={3} value={services} onChange={(e) => setServices(e.target.value)} placeholder="e.g. veg lunch for 600, stage decoration, DJ for 3 hours, valet parking" />
           <Button className="mt-3" variant="secondary" onClick={suggest} disabled={ai.loading || !items.some((i) => i.hall_id)}>
             {ai.loading ? <Loader2 className="animate-spin" /> : <Sparkles />} Suggest quotation
           </Button>
           {!items.some((i) => i.hall_id) && <p className="mt-2 text-xs text-muted-foreground">Add at least one hall first.</p>}
-        </Section>
+        </Section>}
       </div>
 
       <div className="space-y-6">
