@@ -184,6 +184,23 @@ async function main() {
     (noTaxInv.tax_breakdown as unknown[]).length === 0 && Number(noTaxInv.total) === Number(noTaxInv.subtotal) - Number(noTaxInv.discount),
     noTax.error?.message ?? JSON.stringify(noTaxInv));
 
+  // ---- website demo requests
+  const demoPhone = `+9198${String(Date.now()).slice(-8)}`;
+  const demoReq = (n: number) => anon.rpc("submit_demo_request", { p: { full_name: "Verify Visitor", business_name: "Verify Hall", phone: demoPhone, source: `verify-${n}` } });
+  const d1 = await demoReq(1);
+  check("a signed-out visitor can submit a demo request", !d1.error, d1.error?.message);
+  const anonDemo = await anon.from("demo_requests").select("id");
+  check("visitors cannot read demo requests", !!anonDemo.error || (anonDemo.data ?? []).length === 0);
+  const directDemo = await anon.from("demo_requests").insert({ full_name: "x y", business_name: "x y", phone: demoPhone });
+  check("visitors cannot insert demo requests directly", !!directDemo.error);
+  const { data: ownerDemo } = await owner.from("demo_requests").select("id");
+  check("a business owner cannot read demo requests", (ownerDemo ?? []).length === 0);
+  const { data: saDemo } = await superA.from("demo_requests").select("id").eq("phone", demoPhone);
+  check("the platform admin sees demo requests", (saDemo ?? []).length === 1);
+  await demoReq(2); await demoReq(3);
+  const d4 = await demoReq(4);
+  check("a fourth demo request from one number in a day is refused", !!d4.error, d4.error?.message);
+
   // cleanup the bookings created here so the check can be re-run
   const { data: mine } = await owner.from("bookings").select("id").eq("tenant_id", tA).in("event_date", [date, date2, date3]);
   for (const b of mine ?? []) await owner.rpc("cancel_booking", { p_tenant: tA, p_booking: b.id, p_reason: "verify script cleanup" });

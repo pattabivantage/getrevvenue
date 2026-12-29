@@ -28,7 +28,7 @@ Useful scripts:
 | --- | --- |
 | `npm run db:reset` | Recreates the local database from the migrations and seeds the demo data |
 | `npm run db:seed` | Seeds again without resetting. Refuses non-local databases unless `ALLOW_REMOTE_SEED=1` |
-| `npm run verify` | Runs 40 security and integrity checks against the running database (tenant isolation, role limits, double booking under concurrency, overpayment and so on) |
+| `npm run verify` | Runs 46 security and integrity checks against the running database (tenant isolation, role limits, double booking under concurrency, overpayment and so on) |
 | `npm run typecheck` / `npm run lint` / `npm run build` | Static checks and the production build |
 
 ## 2. Environment variables
@@ -58,6 +58,7 @@ The template is `.env.example`:
 9. `20261229000002_custom_slot.sql`: adds the `custom` value to `event_slot` (its own migration, because a new enum value can't be used in the transaction that adds it).
 10. `20261229000003_time_slots_and_hourly_pricing.sql`: bookings for any hours. Every booking, hall reservation and hold now has a time range (`start_min`/`end_min`, minutes from midnight), and the double-booking exclusion constraint works on `[start, end + buffer)`. Adds `time_slots` (named slots per business; Morning, Evening and Full day stay as built-ins with editable times), `halls.price_bands` (hour bands), tenant settings `booking_buffer_minutes` and `half_day_hours`, `hall_price()` (cheapest of hour bands, half-day and full-day price that covers the length), `check_hall_availability_at()`, `save_time_slots()`, and a `confirm_booking` that accepts a named slot, any start and end time, or a legacy slot.
 11. `20261229000004_optional_tax.sql`: `tenants.tax_enabled`. With tax switched off, `compute_tax()` returns no tax lines and the price is charged as-is; the components are kept for when it is switched back on. Businesses with no tax components start switched off.
+12. `20261229000005_demo_requests.sql`: `demo_requests` for the website's Book a demo form. Visitors can only submit through `submit_demo_request()` (validated; at most 3 a day per mobile number and 60 an hour site-wide); only the platform super admin can read and update them.
 
 Every RPC takes the tenant id and verifies the signed-in user's membership and role inside the database. A tenant id sent by the browser is never trusted on its own.
 
@@ -95,6 +96,7 @@ Password for every account: **`Demo@12345`** (on the login page in development y
 - **Dashboard and reports:** KPIs, revenue (collected vs invoiced), utilisation, conversion, upcoming events, and reports by branch, hall, payment method, event type and lead source over any date range.
 - **AI Business Assistant:** chat that answers questions from live tenant data through read-only tools scoped to the signed-in user's tenant. It drafts quotations that are saved only when a person clicks **Approve**, and approval can't be applied twice. Also: AI business summary on the dashboard, enquiry extraction, lead summaries, follow-up messages, prioritisation and quotation suggestions.
 - **Localisation:** INR by default; currency, timezone, number and date format, and tax components configurable per business. Dates are computed in the business's timezone.
+- **Public website:** home (`/`), Features, Pricing (plans without prices; every plan leads to the demo form), Blog (`/blog`, posts in `src/content/blog.ts`) and Book a demo (`/demo`), with sitemap and robots. Signed-out visitors see the website; signed-in users going to `/` land on the dashboard. Demo requests appear on SaaS Admin → Demo requests. Website copy, features, plans and FAQs are in `src/lib/marketing.ts`. Set `NEXT_PUBLIC_SITE_URL` when the site moves to its own domain.
 - **UI:** sidebar with business and branch switchers, tables with search, filters and pagination, charts, dialogs and drawers, and loading, empty and error states.
 
 ## 6. Features not completed (known gaps)

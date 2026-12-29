@@ -1,24 +1,34 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Building2, ShieldCheck, Users, CalendarCheck, DoorOpen } from "lucide-react";
+import { Building2, ShieldCheck, Users, CalendarCheck, DoorOpen, Inbox } from "lucide-react";
 import { getContext } from "@/lib/context";
 import { KpiCard, PageHeader, StatusBadge } from "@/components/app/ui-bits";
 import { DataTable, TableCard } from "@/components/app/data-table";
 import { dateOnly, money } from "@/lib/format";
 import { TenantStatusButton } from "./tenant-status";
 import { NewBusiness } from "./new-business";
+import { DemoStatusSelect } from "./demo-status";
+import { formatPhone } from "@/lib/phone";
 import { signOut } from "@/lib/actions/auth";
 import { BRAND } from "@/lib/brand";
 
 export const metadata = { title: "SaaS Admin" };
+type D = { id: string; full_name: string; business_name: string; phone: string; email: string | null; city: string | null; venues: string | null; message: string | null; source: string | null; status: "new" | "contacted" | "closed"; created_at: string };
 type T = { id: string; name: string; plan: string; status: string; currency: string; created_at: string; members: number; branches: number; halls: number; bookings: number; collected: number };
 
 export default async function AdminPage() {
   const ctx = await getContext();
   if (!ctx) redirect("/login?next=/admin");
   if (!ctx.user.is_super_admin) redirect("/dashboard?denied=1");
-  const { data, error } = await ctx.supabase.rpc("platform_overview");
+  const [{ data, error }, { data: demos, error: demoError }] = await Promise.all([
+    ctx.supabase.rpc("platform_overview"),
+    ctx.supabase.from("demo_requests").select("id, full_name, business_name, phone, email, city, venues, message, source, status, created_at")
+      .order("created_at", { ascending: false }).limit(200),
+  ]);
   if (error) throw new Error(error.message);
+  if (demoError) throw new Error(demoError.message);
+  const demoRows = (demos ?? []) as D[];
+  const newDemos = demoRows.filter((d) => d.status === "new").length;
   const o = data as { tenants: number; active_tenants: number; users: number; halls: number; bookings: number; tenant_list: T[] };
   return (
     <div className="min-h-screen">
@@ -49,6 +59,24 @@ export default async function AdminPage() {
             { header: "Joined", cell: (t) => dateOnly(t.created_at, { locale: "en-IN" }) },
             { header: "Status", cell: (t) => <StatusBadge status={t.status} /> },
             { header: "", cell: (t) => <TenantStatusButton id={t.id} status={t.status} /> },
+          ]} />
+        </TableCard>
+
+        <div id="demo-requests" className="mt-10 flex items-center gap-2">
+          <Inbox className="size-5 text-primary" />
+          <h2 className="text-lg font-semibold">Demo requests</h2>
+          {newDemos > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">{newDemos} new</span>}
+          <span className="text-sm text-muted-foreground">from the website&apos;s Book a demo form</span>
+        </div>
+        <TableCard className="mt-3">
+          <DataTable<D> rows={demoRows} empty={<p className="py-10 text-center text-sm text-muted-foreground">No demo requests yet.</p>} columns={[
+            { header: "Received", cell: (d) => <span className="whitespace-nowrap">{dateOnly(d.created_at, { locale: "en-IN" })}</span> },
+            { header: "Name", cell: (d) => <div><div className="font-medium">{d.full_name}</div><div className="text-xs text-muted-foreground">{d.business_name}</div></div> },
+            { header: "Contact", cell: (d) => <div className="whitespace-nowrap"><a href={`tel:${d.phone}`} className="text-primary hover:underline">{formatPhone(d.phone)}</a>{d.email && <div className="text-xs"><a href={`mailto:${d.email}`} className="text-muted-foreground hover:underline">{d.email}</a></div>}</div> },
+            { header: "City", cell: (d) => d.city ?? "—" },
+            { header: "Venues", cell: (d) => d.venues ?? "—" },
+            { header: "Message", cell: (d) => <div className="max-w-xs whitespace-pre-line text-xs text-muted-foreground">{d.message ?? "—"}{d.source && d.source !== "demo" && <div className="mt-1 text-[11px] text-primary">{d.source}</div>}</div> },
+            { header: "Status", cell: (d) => <DemoStatusSelect id={d.id} status={d.status} /> },
           ]} />
         </TableCard>
       </main>
