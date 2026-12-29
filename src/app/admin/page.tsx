@@ -5,6 +5,7 @@ import { KpiCard, PageHeader, StatusBadge } from "@/components/app/ui-bits";
 import { DataTable, TableCard } from "@/components/app/data-table";
 import { dateOnly, money } from "@/lib/format";
 import { TenantStatusButton } from "./tenant-status";
+import { EditBusiness } from "./edit-business";
 import { NewBusiness } from "./new-business";
 import { DemoStatusSelect } from "./demo-status";
 import { formatPhone } from "@/lib/phone";
@@ -63,7 +64,7 @@ export default async function AdminPage() {
             { header: "Collected", align: "right", cell: (t) => money(t.collected, { locale: "en-IN", currency: t.currency }) },
             { header: "Joined", cell: (t) => dateOnly(t.created_at, { locale: "en-IN" }) },
             { header: "Status", cell: (t) => <StatusBadge status={t.status} /> },
-            { header: "", cell: (t) => <TenantStatusButton id={t.id} status={t.status} /> },
+            { header: "", cell: (t) => <div className="flex justify-end gap-1"><EditBusiness tenantId={t.id} name={t.name} /><TenantStatusButton id={t.id} status={t.status} /></div> },
           ]} />
         </TableCard>
 
