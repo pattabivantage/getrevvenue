@@ -20,7 +20,6 @@ export default async function AdminLoginPage() {
         <p className="mt-1 text-sm text-muted-foreground">For the platform administrator only. Venue staff sign in at <a href="/login" className="text-primary hover:underline">/login</a>.</p>
         {ctx && <p className="mt-3 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">You&apos;re signed in to the venue app. Signing in here will sign you out of it.</p>}
         <AdminLoginForm />
-        <p className="mt-4 text-xs text-muted-foreground">Forgot the admin password? Set a new one from the project folder: <code className="rounded bg-muted px-1">node scripts/set-password.mjs admin@admin.getrevvenue.invalid</code></p>
       </div>
     </div>
   );
