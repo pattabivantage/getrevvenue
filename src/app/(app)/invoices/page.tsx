@@ -38,7 +38,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
 
   return (
     <>
-      <PageHeader title="Invoices" description={`Generated automatically when a booking is confirmed. Tax: ${ctx.tenant.tax_label}.`} />
+      <PageHeader title="Invoices" description={`Generated automatically when a booking is confirmed. ${ctx.tenant.tax_enabled ? `Tax: ${ctx.tenant.tax_label}.` : "Tax is switched off for this business."}`} />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <KpiCard label="Total billed" value={money(billed, loc)} />
         <KpiCard label="Outstanding" value={money(outstanding, loc)} />

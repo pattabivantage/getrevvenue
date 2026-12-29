@@ -161,6 +161,7 @@ const settings = z.object({
   tax_label: z.string().trim().min(1).max(20),
   tax_registration_no: optional,
   tax_components: taxComponents,
+  tax_enabled: z.boolean(),
   prices_include_tax: z.boolean(),
   invoice_prefix: z.string().trim().regex(/^[A-Z0-9]{1,8}$/, "Use up to 8 letters/digits"),
   quotation_prefix: z.string().trim().regex(/^[A-Z0-9]{1,8}$/, "Use up to 8 letters/digits"),

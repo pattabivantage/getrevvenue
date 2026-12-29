@@ -12,7 +12,7 @@ export const BRANCH_COOKIE = "hall_branch";
 export type Tenant = {
   id: string; name: string; currency: string; timezone: string; locale: string; date_format: string;
   tax_label: string; tax_registration_no: string | null; tax_components: { name: string; rate: number }[];
-  prices_include_tax: boolean; invoice_prefix: string; quotation_prefix: string; booking_prefix: string;
+  tax_enabled: boolean; prices_include_tax: boolean; invoice_prefix: string; quotation_prefix: string; booking_prefix: string;
   hold_minutes: number; onboarding_completed: boolean; plan: string;
   booking_buffer_minutes: number; half_day_hours: number;
 };

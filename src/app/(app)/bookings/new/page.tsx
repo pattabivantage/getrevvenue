@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { taxConfig } from "@/lib/tax";
 import { requireCapability, localeOf } from "@/lib/context";
 import { PageHeader } from "@/components/app/ui-bits";
 import { todayIn } from "@/lib/format";
@@ -21,7 +22,7 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/booki
         description="Book a hall directly for a named slot or any hours. Confirming reserves the hall and issues the invoice. No enquiry needed." />
       <BookingBuilder loc={localeOf(t)} today={today} branches={ctx.branches} defaultBranch={ctx.branchId}
         slots={slots ?? []} bufferMinutes={t.booking_buffer_minutes}
-        tax={{ components: t.tax_components, inclusive: t.prices_include_tax, label: t.tax_label }}
+        tax={taxConfig(t)}
         initial={{ date, hall: typeof sp.hall === "string" ? sp.hall : "" }} />
     </>
   );

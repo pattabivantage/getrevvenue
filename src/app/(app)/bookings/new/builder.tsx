@@ -222,7 +222,7 @@ export function BookingBuilder({ loc, today, branches, defaultBranch, slots, buf
           <Button className="mt-4 w-full" size="lg" onClick={confirm} disabled={pending || !selected.length || branchesPicked.size > 1}>
             {pending && <Loader2 className="animate-spin" />} Confirm booking & invoice
           </Button>
-          <p className="mt-2 text-xs text-muted-foreground">Reserves the halls for this time and issues the {tax.label} invoice in one step. Prices are rechecked when you confirm.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Reserves the halls for this time and issues the {tax.components.length ? `${tax.label} ` : ""}invoice in one step. Prices are rechecked when you confirm.</p>
         </Section>
       </aside>
     </div>

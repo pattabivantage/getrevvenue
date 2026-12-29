@@ -10,7 +10,7 @@ import { saveSettings } from "@/lib/actions/setup";
 import { CURRENCIES, LOCALES, TAX_PRESETS, TIMEZONES } from "@/lib/locale-options";
 import { money, dateOnly } from "@/lib/format";
 
-type S = { name: string; currency: string; timezone: string; locale: string; tax_label: string; tax_registration_no: string; tax_components: { name: string; rate: number }[]; prices_include_tax: boolean; invoice_prefix: string; quotation_prefix: string; booking_prefix: string; hold_minutes: number; booking_buffer_minutes: number; half_day_hours: number };
+type S = { name: string; currency: string; timezone: string; locale: string; tax_label: string; tax_registration_no: string; tax_components: { name: string; rate: number }[]; tax_enabled: boolean; prices_include_tax: boolean; invoice_prefix: string; quotation_prefix: string; booking_prefix: string; hold_minutes: number; booking_buffer_minutes: number; half_day_hours: number };
 
 export function SettingsForm({ initial }: { initial: S }) {
   const [f, setF] = useState<S>(initial);
@@ -33,9 +33,13 @@ export function SettingsForm({ initial }: { initial: S }) {
         <p className="mt-3 text-xs text-muted-foreground">Preview: {money(123456.5, f)} · {dateOnly("2026-12-25", f, "long")}</p>
         <p className="mt-1 text-xs text-muted-foreground">Changing the currency affects new documents; existing invoices keep the currency they were issued in.</p>
       </Section>
-      <Section title="Tax" description="Supports GST (CGST/SGST/IGST), VAT, sales tax or no tax.">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Apply preset"><NativeSelect value="" onChange={(e) => { const p = TAX_PRESETS.find((x) => x.id === e.target.value); if (p) setF({ ...f, tax_label: p.tax_label, tax_components: p.components }); }}>
+      <Section title="Tax" description="Supports GST (CGST/SGST/IGST), VAT or sales tax. Switch it off if the business is not registered for tax.">
+        <label className="flex items-center gap-2 text-sm font-medium"><Switch checked={f.tax_enabled} onCheckedChange={(v) => setF({ ...f, tax_enabled: !!v })} /> Charge {f.tax_label || "tax"} on quotations and invoices</label>
+        {!f.tax_enabled ? (
+          <p className="mt-2 text-sm text-muted-foreground">New quotations and invoices will have no tax lines; prices are charged as entered. Your tax settings are kept for when you switch it back on. Existing documents are not changed.</p>
+        ) : (<>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <Field label="Apply preset"><NativeSelect value="" onChange={(e) => { const p = TAX_PRESETS.find((x) => x.id === e.target.value); if (p) setF({ ...f, tax_label: p.tax_label, tax_components: p.components, tax_enabled: p.components.length > 0 }); }}>
             <option value="">Choose…</option>{TAX_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </NativeSelect></Field>
           <Field label="Tax label" error={fieldErrors.tax_label}><Input value={f.tax_label} onChange={(e) => setF({ ...f, tax_label: e.target.value })} /></Field>
@@ -55,6 +59,7 @@ export function SettingsForm({ initial }: { initial: S }) {
           {fieldErrors.tax_components && <p className="text-xs text-rose-600">Each component needs a name and a rate between 0 and 100.</p>}
         </div>
         <label className="mt-4 flex items-center gap-2 text-sm"><Switch checked={f.prices_include_tax} onCheckedChange={(v) => setF({ ...f, prices_include_tax: !!v })} /> Hall and service prices already include tax</label>
+        </>)}
       </Section>
       <Section title="Documents & holds">
         <div className="grid gap-4 sm:grid-cols-4">

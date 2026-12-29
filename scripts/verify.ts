@@ -172,6 +172,18 @@ async function main() {
   const slotsBySales = await sales.rpc("save_time_slots", { p_tenant: tA, p: [{ name: "X", start_min: 0, end_min: 60, price_basis: "hours" }] });
   check("sales executive cannot change time slots", !!slotsBySales.error);
 
+  // ---- optional tax
+  const salesTax = await sales.from("tenants").update({ tax_enabled: false }).eq("id", tA).select("id");
+  check("sales executive cannot switch tax off", (salesTax.data ?? []).length === 0);
+  await owner.from("tenants").update({ tax_enabled: false }).eq("id", tA);
+  const noTax = await hours(sales, 360, 540);
+  const { data: noTaxInv } = await owner.from("invoices").select("subtotal, discount, tax_amount, tax_breakdown, total")
+    .eq("id", (noTax.data as { invoice_id: string } | null)?.invoice_id ?? "").maybeSingle();
+  await owner.from("tenants").update({ tax_enabled: true }).eq("id", tA);
+  check("with tax switched off, the invoice has no tax", !noTax.error && !!noTaxInv && Number(noTaxInv.tax_amount) === 0 &&
+    (noTaxInv.tax_breakdown as unknown[]).length === 0 && Number(noTaxInv.total) === Number(noTaxInv.subtotal) - Number(noTaxInv.discount),
+    noTax.error?.message ?? JSON.stringify(noTaxInv));
+
   // cleanup the bookings created here so the check can be re-run
   const { data: mine } = await owner.from("bookings").select("id").eq("tenant_id", tA).in("event_date", [date, date2, date3]);
   for (const b of mine ?? []) await owner.rpc("cancel_booking", { p_tenant: tA, p_booking: b.id, p_reason: "verify script cleanup" });

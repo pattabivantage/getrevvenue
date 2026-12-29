@@ -15,7 +15,7 @@ export default async function SettingsPage() {
       <PageHeader title="Business settings" description="Localisation, tax and document numbering for this business." />
       <SettingsForm initial={{
         name: t.name, currency: t.currency, timezone: t.timezone, locale: t.locale, tax_label: t.tax_label,
-        tax_registration_no: t.tax_registration_no ?? "", tax_components: t.tax_components, prices_include_tax: t.prices_include_tax,
+        tax_registration_no: t.tax_registration_no ?? "", tax_components: t.tax_components, tax_enabled: t.tax_enabled, prices_include_tax: t.prices_include_tax,
         invoice_prefix: t.invoice_prefix, quotation_prefix: t.quotation_prefix, booking_prefix: t.booking_prefix, hold_minutes: t.hold_minutes,
         booking_buffer_minutes: t.booking_buffer_minutes, half_day_hours: Number(t.half_day_hours),
       }} />

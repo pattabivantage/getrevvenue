@@ -22,6 +22,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   ]);
   const balance = Number(inv.total) - Number(inv.amount_paid);
   const breakdown = (inv.tax_breakdown ?? []) as { name: string; rate: number; amount: number }[];
+  const taxed = breakdown.length > 0;
 
   return (
     <>
@@ -43,10 +44,10 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
               <div className="text-lg font-semibold">{org?.legal_name ?? ctx.tenant.name}</div>
               <div className="mt-1 text-sm text-muted-foreground">{inv.branch.name}</div>
               {inv.branch.address && <div className="text-sm text-muted-foreground">{inv.branch.address}</div>}
-              {(ctx.tenant.tax_registration_no || org?.tax_id) && <div className="mt-1 text-sm">{ctx.tenant.tax_label} No: {ctx.tenant.tax_registration_no ?? org?.tax_id}</div>}
+              {taxed && (ctx.tenant.tax_registration_no || org?.tax_id) && <div className="mt-1 text-sm">{ctx.tenant.tax_label} No: {ctx.tenant.tax_registration_no ?? org?.tax_id}</div>}
             </div>
             <div className="text-right">
-              <div className="text-xs uppercase tracking-wider text-muted-foreground">Tax invoice</div>
+              <div className="text-xs uppercase tracking-wider text-muted-foreground">{taxed ? "Tax invoice" : "Invoice"}</div>
               <div className="text-xl font-semibold">{inv.invoice_number}</div>
               <div className="mt-1 text-sm text-muted-foreground">Issued {dateOnly(inv.issue_date, loc)}</div>
               <div className="text-sm text-muted-foreground">Due {dateOnly(inv.due_date, loc)}</div>
@@ -77,7 +78,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="tabular">{money(inv.subtotal, loc)}</span></div>
             {Number(inv.discount) > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Discount</span><span className="tabular">−{money(inv.discount, loc)}</span></div>}
             {breakdown.map((b) => <div key={b.name} className="flex justify-between"><span className="text-muted-foreground">{b.name} @ {b.rate}%</span><span className="tabular">{money(b.amount, loc)}</span></div>)}
-            {ctx.tenant.prices_include_tax && <div className="text-xs text-muted-foreground">Prices include {ctx.tenant.tax_label}</div>}
+            {taxed && ctx.tenant.prices_include_tax && <div className="text-xs text-muted-foreground">Prices include {ctx.tenant.tax_label}</div>}
             <div className="flex justify-between border-t pt-2 text-base font-semibold"><span>Total</span><span className="tabular">{money(inv.total, loc)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Paid</span><span className="tabular">{money(inv.amount_paid, loc)}</span></div>
             <div className="flex justify-between font-semibold"><span>Balance due</span><span className="tabular">{money(balance, loc)}</span></div>

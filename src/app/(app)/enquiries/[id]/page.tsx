@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { taxConfig } from "@/lib/tax";
 import { notFound } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { requireTenant, localeOf } from "@/lib/context";
@@ -36,7 +37,7 @@ export default async function EnquiryPage({ params }: PageProps<"/enquiries/[id]
           <EnquiryActions loc={loc} enquiry={{ id: e.id, status: e.status, customer_id: e.customer_id, hall_id: e.hall_id, branch_id: e.branch_id, event_date: e.event_date, slot: e.slot, event_type: e.event_type, guest_count: e.guest_count }}
             hallName={e.hall.name} price={price} available={hallAvail?.available ?? false} conflict={hallAvail?.conflict ?? null}
             hold={holds?.[0] ?? null} quotes={(quotes ?? []).filter((q) => !["rejected", "expired"].includes(q.status)).map((q) => ({ id: q.id, quote_number: q.quote_number, total: Number(q.total) }))}
-            tax={{ components: ctx.tenant.tax_components, inclusive: ctx.tenant.prices_include_tax, label: ctx.tenant.tax_label }} />
+            tax={taxConfig(ctx.tenant)} />
         ) : undefined}
       />
 
@@ -46,7 +47,7 @@ export default async function EnquiryPage({ params }: PageProps<"/enquiries/[id]
             <DescList items={[
               ["Hall", e.hall.name], ["Branch", e.branch.name], ["Date", dateOnly(e.event_date, loc, "long")], ["Slot", SLOT_LABEL[e.slot]],
               ["Guests", e.guest_count ?? "—"], ["Hall capacity", `${e.hall.capacity_seated} seated`],
-              ["Budget", e.budget ? money(e.budget, loc) : "—"], ["Hall price", `${money(price, loc)} + ${ctx.tenant.tax_label}`],
+              ["Budget", e.budget ? money(e.budget, loc) : "—"], ["Hall price", ctx.tenant.tax_enabled && !ctx.tenant.prices_include_tax ? `${money(price, loc)} + ${ctx.tenant.tax_label}` : money(price, loc)],
               ["Assigned to", e.assignee?.full_name ?? "—"], ["Created", dateTime(e.created_at, loc)],
             ]} />
             {e.message && <div className="mt-5 whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-sm">{e.message}</div>}

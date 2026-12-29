@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { taxConfig } from "@/lib/tax";
 import { requireCapability, localeOf } from "@/lib/context";
 import { PageHeader } from "@/components/app/ui-bits";
 import { QuotationBuilder } from "./builder";
@@ -22,7 +23,7 @@ export default async function NewQuotationPage({ searchParams }: PageProps<"/quo
       <PageHeader eyebrow={<Link href="/quotations" className="hover:underline">Quotations</Link>} title="Quotation builder"
         description="Add halls and services. Taxes are calculated from your business settings." />
       <QuotationBuilder loc={localeOf(ctx.tenant)} customers={customers ?? []} branches={ctx.branches} halls={halls ?? []} enquiry={enquiry}
-        tax={{ components: ctx.tenant.tax_components, inclusive: ctx.tenant.prices_include_tax, label: ctx.tenant.tax_label }} defaultBranch={ctx.branchId}
+        tax={taxConfig(ctx.tenant)} defaultBranch={ctx.branchId}
         defaultValidUntil={new Date(Date.parse(todayIn(ctx.tenant.timezone)) + 14 * 864e5).toISOString().slice(0, 10)} />
     </>
   );
