@@ -10,7 +10,7 @@ import { saveSettings } from "@/lib/actions/setup";
 import { CURRENCIES, LOCALES, TAX_PRESETS, TIMEZONES } from "@/lib/locale-options";
 import { money, dateOnly } from "@/lib/format";
 
-type S = { name: string; currency: string; timezone: string; locale: string; tax_label: string; tax_registration_no: string; tax_components: { name: string; rate: number }[]; prices_include_tax: boolean; invoice_prefix: string; quotation_prefix: string; booking_prefix: string; hold_minutes: number };
+type S = { name: string; currency: string; timezone: string; locale: string; tax_label: string; tax_registration_no: string; tax_components: { name: string; rate: number }[]; prices_include_tax: boolean; invoice_prefix: string; quotation_prefix: string; booking_prefix: string; hold_minutes: number; booking_buffer_minutes: number; half_day_hours: number };
 
 export function SettingsForm({ initial }: { initial: S }) {
   const [f, setF] = useState<S>(initial);
@@ -62,6 +62,16 @@ export function SettingsForm({ initial }: { initial: S }) {
           <Field label="Quotation prefix" error={fieldErrors.quotation_prefix}><Input value={f.quotation_prefix} onChange={(e) => setF({ ...f, quotation_prefix: e.target.value.toUpperCase() })} /></Field>
           <Field label="Booking prefix" error={fieldErrors.booking_prefix}><Input value={f.booking_prefix} onChange={(e) => setF({ ...f, booking_prefix: e.target.value.toUpperCase() })} /></Field>
           <Field label="Hold duration (min)" error={fieldErrors.hold_minutes}><Input type="number" min={5} max={10080} value={f.hold_minutes} onChange={(e) => setF({ ...f, hold_minutes: Number(e.target.value) })} /></Field>
+        </div>
+      </Section>
+      <Section title="Booking times" description="How bookings for any hours are spaced and priced. Named time slots are managed below.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Buffer between bookings (min)" error={fieldErrors.booking_buffer_minutes} hint="Kept free after every booking of a hall for cleaning and setup. 0 = back-to-back allowed.">
+            <Input type="number" min={0} max={720} step={15} value={f.booking_buffer_minutes} onChange={(e) => setF({ ...f, booking_buffer_minutes: Number(e.target.value) })} />
+          </Field>
+          <Field label="Half day = up to (hours)" error={fieldErrors.half_day_hours} hint="A custom-hours booking this long or shorter can be charged a hall's half-day price when that is cheaper than its hour bands.">
+            <Input type="number" min={0.5} max={24} step={0.5} value={f.half_day_hours} onChange={(e) => setF({ ...f, half_day_hours: Number(e.target.value) })} />
+          </Field>
         </div>
       </Section>
       <div><Button type="submit" size="lg" disabled={pending}>{pending && <Loader2 className="animate-spin" />} Save settings</Button></div>

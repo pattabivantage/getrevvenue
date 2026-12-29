@@ -27,6 +27,22 @@ export async function checkAvailability(input: { date: string; slot: string; bra
   return { ok: true, data: data as AvailabilityRow[] };
 }
 
+/** Availability and price of every hall for any time range on a date (named slot or custom hours). */
+export async function checkAvailabilityAt(input: { date: string; start_min: number; end_min: number; basis: string; branch_id?: string | null }): Promise<ActionResult<AvailabilityRow[]>> {
+  const ctx = await requireTenant();
+  const parsed = z.object({
+    date: DATE, start_min: z.number().int().min(0).max(1440), end_min: z.number().int().min(0).max(1440),
+    basis: z.enum(["half_day", "full_day", "hours"]), branch_id: z.uuid().nullish(),
+  }).refine((v) => v.start_min < v.end_min, { message: "Pick a start time before the end time", path: ["end_min"] }).safeParse(input);
+  if (!parsed.success) return zodErrors(parsed.error.issues);
+  const { data, error } = await ctx.supabase.rpc("check_hall_availability_at", {
+    p_tenant: ctx.tenant.id, p_date: parsed.data.date, p_start: parsed.data.start_min, p_end: parsed.data.end_min,
+    p_basis: parsed.data.basis, p_branch: parsed.data.branch_id ?? null,
+  });
+  if (error) return { ok: false, error: friendlyError(error) };
+  return { ok: true, data: data as AvailabilityRow[] };
+}
+
 export async function placeHold(input: { hall_id: string; date: string; slot: string; customer_id?: string | null; enquiry_id?: string | null }): Promise<ActionResult> {
   const ctx = await requireTenant();
   const { error } = await ctx.supabase.rpc("place_hold", {
@@ -92,7 +108,11 @@ const booking = z.object({
   customer_id: z.uuid("Select a customer"),
   hall_ids: z.array(z.uuid()).min(1, "Select at least one hall"),
   event_date: DATE,
-  slot: SLOT,
+  // One of: a legacy slot (enquiries/quotations), a named time slot, or any start/end time.
+  slot: SLOT.optional(),
+  slot_id: z.uuid().optional(),
+  start_min: z.number().int().min(0).max(1440).optional(),
+  end_min: z.number().int().min(0).max(1440).optional(),
   enquiry_id: z.uuid().nullish(),
   quotation_id: z.uuid().nullish(),
   event_type: z.string().max(60).nullish(),
@@ -100,7 +120,7 @@ const booking = z.object({
   discount: z.coerce.number().min(0).optional(),
   notes: z.string().max(2000).nullish(),
   due_days: z.coerce.number().int().min(0).max(365).optional(),
-});
+}).refine((b) => b.slot || b.slot_id || (b.start_min != null && b.end_min != null), { message: "Pick a time slot or a start and end time", path: ["slot"] });
 
 /** Confirms the booking and generates its invoice in one database transaction. */
 export async function confirmBooking(input: z.input<typeof booking>): Promise<ActionResult<{ booking_id: string; invoice_id: string }>> {

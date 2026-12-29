@@ -14,6 +14,7 @@ export type Tenant = {
   tax_label: string; tax_registration_no: string | null; tax_components: { name: string; rate: number }[];
   prices_include_tax: boolean; invoice_prefix: string; quotation_prefix: string; booking_prefix: string;
   hold_minutes: number; onboarding_completed: boolean; plan: string;
+  booking_buffer_minutes: number; half_day_hours: number;
 };
 export type Branch = { id: string; name: string; city: string | null };
 export type Membership = { tenant_id: string; role_key: Role; tenant: { id: string; name: string } };

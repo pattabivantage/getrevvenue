@@ -30,7 +30,25 @@ export function todayIn(timezone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date()); // yyyy-mm-dd
 }
 
-export const SLOT_LABEL: Record<string, string> = { morning: "Morning", evening: "Evening", full_day: "Full day" };
+export const SLOT_LABEL: Record<string, string> = { morning: "Morning", evening: "Evening", full_day: "Full day", custom: "Custom hours" };
+
+/** Minutes from midnight → "HH:MM" (1440 → "24:00"). */
+export function minToTime(m: number) {
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+export function timeRange(start: number, end: number) {
+  return `${minToTime(start)}–${minToTime(end)}`;
+}
+export function hoursLabel(minutes: number) {
+  const h = Number((minutes / 60).toFixed(2));
+  return `${h} hr${h === 1 ? "" : "s"}`;
+}
+/** "Evening · 16:00–24:00" or "4 hrs · 10:00–14:00". Falls back to the slot name for old rows without times. */
+export function whenLabel(b: { slot?: string | null; slot_label?: string | null; start_min?: number | null; end_min?: number | null }) {
+  if (b.start_min == null || b.end_min == null) return SLOT_LABEL[b.slot ?? ""] ?? "";
+  const name = b.slot_label ?? (b.slot && b.slot !== "custom" ? SLOT_LABEL[b.slot] : hoursLabel(b.end_min - b.start_min));
+  return `${name} · ${timeRange(b.start_min, b.end_min)}`;
+}
 
 export function titleCase(s: string | null | undefined) {
   return (s ?? "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

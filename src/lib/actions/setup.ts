@@ -66,6 +66,11 @@ export async function saveVenue(input: z.input<typeof venue>): Promise<ActionRes
 }
 
 // ------------------------------------------------------------ halls
+// Hour bands: price for bookings of up to N hours (custom times). See hall_price() in the database.
+const priceBands = z.array(z.object({
+  hours: z.coerce.number().min(0.5, "Hours must be at least 0.5").max(24, "Up to 24 hours"),
+  price: z.coerce.number().min(0, "Price cannot be negative"),
+})).max(12).default([]).transform((b) => [...b].sort((x, y) => x.hours - y.hours));
 const hall = z.object({
   id: z.uuid().optional(),
   venue_id: z.uuid("Select a venue"),
@@ -76,6 +81,7 @@ const hall = z.object({
   price_full_day: z.coerce.number().min(0, "Price cannot be negative"),
   price_half_day: z.coerce.number().min(0, "Price cannot be negative"),
   amenities: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
+  price_bands: priceBands,
   is_active: z.boolean().default(true),
 });
 
@@ -107,6 +113,7 @@ const combinedHall = z.object({
   price_full_day: z.coerce.number().min(0, "Price cannot be negative"),
   price_half_day: z.coerce.number().min(0, "Price cannot be negative"),
   amenities: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
+  price_bands: priceBands,
   is_active: z.boolean().default(true),
 });
 
@@ -114,11 +121,35 @@ export async function saveCombinedHall(input: z.input<typeof combinedHall>): Pro
   const ctx = await requireTenant();
   const parsed = combinedHall.safeParse(input);
   if (!parsed.success) return zodErrors(parsed.error.issues);
-  const { data, error } = await ctx.supabase.rpc("save_combined_hall", { p_tenant: ctx.tenant.id, p: parsed.data });
+  const { price_bands, ...rest } = parsed.data;
+  const { data, error } = await ctx.supabase.rpc("save_combined_hall", { p_tenant: ctx.tenant.id, p: rest });
   if (error) return { ok: false, error: friendlyError(error) };
+  const bandsSaved = await ctx.supabase.from("halls").update({ price_bands }).eq("id", data as string).eq("tenant_id", ctx.tenant.id);
+  if (bandsSaved.error) return { ok: false, error: friendlyError(bandsSaved.error) };
   revalidatePath("/halls");
   revalidatePath("/bookings");
   return { ok: true, data: { id: data as string } };
+}
+
+// ------------------------------------------------------------ time slots
+const timeSlots = z.array(z.object({
+  id: z.uuid().optional(),
+  name: z.string().trim().min(1, "Every slot needs a name").max(40),
+  start_min: z.coerce.number().int().min(0).max(1425),
+  end_min: z.coerce.number().int().min(15).max(1440),
+  price_basis: z.enum(["half_day", "full_day", "hours"]),
+  is_active: z.boolean().default(true),
+}).refine((s) => s.start_min < s.end_min, { message: "Each slot must start before it ends", path: ["name"] })).min(1).max(20);
+
+export async function saveTimeSlots(input: z.input<typeof timeSlots>): Promise<ActionResult> {
+  const ctx = await requireTenant();
+  const parsed = timeSlots.safeParse(input);
+  if (!parsed.success) return zodErrors(parsed.error.issues);
+  const { error } = await ctx.supabase.rpc("save_time_slots", { p_tenant: ctx.tenant.id, p: parsed.data });
+  if (error) return { ok: false, error: friendlyError(error) };
+  revalidatePath("/settings");
+  revalidatePath("/bookings/new");
+  return { ok: true, message: "Time slots saved" };
 }
 
 // ------------------------------------------------------------ settings
@@ -135,6 +166,8 @@ const settings = z.object({
   quotation_prefix: z.string().trim().regex(/^[A-Z0-9]{1,8}$/, "Use up to 8 letters/digits"),
   booking_prefix: z.string().trim().regex(/^[A-Z0-9]{1,8}$/, "Use up to 8 letters/digits"),
   hold_minutes: z.coerce.number().int().min(5).max(10080),
+  booking_buffer_minutes: z.coerce.number().int().min(0, "Cannot be negative").max(720, "Up to 12 hours"),
+  half_day_hours: z.coerce.number().min(0.5).max(24),
 });
 
 export async function saveSettings(input: z.input<typeof settings>): Promise<ActionResult> {

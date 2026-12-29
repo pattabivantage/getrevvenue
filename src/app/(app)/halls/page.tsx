@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { searchTerm, str } from "@/components/app/pagination";
 
 export const metadata = { title: "Halls" };
-type Row = { id: string; venue_id: string; name: string; hall_type: string; capacity_seated: number; capacity_floating: number; price_full_day: number; price_half_day: number; amenities: string[]; is_active: boolean; is_combined: boolean; venue: { name: string } | null; branch: { name: string } | null; parts: { component_hall_id: string }[] };
+type Row = { id: string; venue_id: string; name: string; hall_type: string; capacity_seated: number; capacity_floating: number; price_full_day: number; price_half_day: number; amenities: string[]; price_bands: { hours: number; price: number }[]; is_active: boolean; is_combined: boolean; venue: { name: string } | null; branch: { name: string } | null; parts: { component_hall_id: string }[] };
 
 export default async function HallsPage({ searchParams }: PageProps<"/halls">) {
   const ctx = await requireTenant();
@@ -18,7 +18,7 @@ export default async function HallsPage({ searchParams }: PageProps<"/halls">) {
   const loc = localeOf(ctx.tenant);
   const q = searchTerm(str(sp.q));
   const venueId = str(sp.venue);
-  let query = ctx.supabase.from("halls").select("id, venue_id, name, hall_type, capacity_seated, capacity_floating, price_full_day, price_half_day, amenities, is_active, is_combined, venue:venues(name), branch:branches(name), parts:hall_components!hall_components_combined_fkey(component_hall_id)").eq("tenant_id", ctx.tenant.id).order("name");
+  let query = ctx.supabase.from("halls").select("id, venue_id, name, hall_type, capacity_seated, capacity_floating, price_full_day, price_half_day, amenities, price_bands, is_active, is_combined, venue:venues(name), branch:branches(name), parts:hall_components!hall_components_combined_fkey(component_hall_id)").eq("tenant_id", ctx.tenant.id).order("name");
   if (ctx.branchId) query = query.eq("branch_id", ctx.branchId);
   if (q) query = query.ilike("name", `%${q}%`);
   if (venueId) query = query.eq("venue_id", venueId);
@@ -34,6 +34,9 @@ export default async function HallsPage({ searchParams }: PageProps<"/halls">) {
   const rows = (data ?? []) as unknown as Row[];
   const singles = rows.filter((r) => !r.is_combined);
   const combos = rows.filter((r) => r.is_combined);
+  const bandsCell = (r: Row) => r.price_bands.length
+    ? <div className="space-y-0.5 text-xs">{r.price_bands.map((b) => <div key={b.hours} className="whitespace-nowrap">≤ {b.hours} h · {money(b.price, loc)}</div>)}</div>
+    : <span className="text-xs text-muted-foreground">—</span>;
   const comboOf = (id: string) => combos.filter((c) => c.parts.some((p) => p.component_hall_id === id)).map((c) => c.name);
   const venueOpts = ((venues ?? []) as unknown as { id: string; name: string; branch: { name: string } }[]).map((v) => ({ id: v.id, name: v.name, branch: v.branch?.name ?? "" }));
   const manage = can(ctx.role, "manage");
@@ -52,6 +55,7 @@ export default async function HallsPage({ searchParams }: PageProps<"/halls">) {
             { header: "Capacity", align: "right", cell: (r) => `${r.capacity_seated} / ${r.capacity_floating}` },
             { header: "Full day", align: "right", cell: (r) => money(r.price_full_day, loc) },
             { header: "Half day", align: "right", cell: (r) => money(r.price_half_day, loc) },
+            { header: "Hour bands", cell: (r: Row) => bandsCell(r) },
             { header: "Status", cell: (r) => <StatusBadge status={r.is_active ? "active" : "suspended"} /> },
             ...(manage ? [{ header: "", cell: (r: Row) => <HallForm venues={venueOpts} currency={ctx.tenant.currency} initial={r} /> }] : []),
           ]} />
@@ -69,6 +73,7 @@ export default async function HallsPage({ searchParams }: PageProps<"/halls">) {
                 { header: "Capacity", align: "right", cell: (r) => `${r.capacity_seated} / ${r.capacity_floating}` },
                 { header: "Full day", align: "right", cell: (r) => money(r.price_full_day, loc) },
                 { header: "Half day", align: "right", cell: (r) => money(r.price_half_day, loc) },
+                { header: "Hour bands", cell: (r: Row) => bandsCell(r) },
                 { header: "Status", cell: (r) => <StatusBadge status={r.is_active ? "active" : "suspended"} /> },
                 ...(manage ? [{ header: "", cell: (r: Row) => <CombinedHallForm halls={physical} currency={ctx.tenant.currency}
                   initial={{ ...r, component_ids: r.parts.map((p) => p.component_hall_id) }} /> }] : []),

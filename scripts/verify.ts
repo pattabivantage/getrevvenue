@@ -140,8 +140,40 @@ async function main() {
   check("a combined hall and one of its own halls cannot be booked together", !!both.error && /already included/.test(both.error.message), both.error?.message);
   await owner.rpc("save_combined_hall", { p_tenant: tA, p: comboPayload(false, comboId) });
 
+  // ---- custom hours, buffer and hour-band pricing
+  const date3 = format(addDays(new Date(), 202), "yyyy-MM-dd");
+  const { data: lotus } = await owner.from("halls").select("id, price_half_day, price_full_day, price_bands").eq("tenant_id", tA).eq("name", "Lotus Mini Hall").single();
+  const { data: tset } = await owner.from("tenants").select("booking_buffer_minutes, half_day_hours").eq("id", tA).single();
+  const hours = (c: SupabaseClient, start: number, end: number, customer = cust![0].id) =>
+    c.rpc("confirm_booking", { p_tenant: tA, p: { customer_id: customer, hall_ids: [lotus!.id], event_date: date3, start_min: start, end_min: end } });
+  await owner.from("tenants").update({ booking_buffer_minutes: 0 }).eq("id", tA);
+  const h1 = await hours(sales, 600, 840);
+  check("custom hours 10:00–14:00 can be booked", !h1.error, h1.error?.message);
+  const h2 = await hours(sales2, 780, 900, cust![1].id);
+  check("an overlapping custom booking (13:00–15:00) is rejected", !!h2.error, h2.error?.message);
+  const h3 = await hours(sales2, 840, 960, cust![1].id);
+  check("a back-to-back booking (14:00–16:00) is allowed with no buffer", !h3.error, h3.error?.message);
+  const legacyMorning = await sales.rpc("confirm_booking", { p_tenant: tA, p: { customer_id: cust![0].id, hall_ids: [lotus!.id], event_date: date3, slot: "morning" } });
+  check("the named Morning slot is blocked by custom-hour bookings", !!legacyMorning.error, legacyMorning.error?.message);
+  await owner.from("tenants").update({ booking_buffer_minutes: 60 }).eq("id", tA);
+  const h4 = await hours(sales, 990, 1080);
+  check("with a 60-minute buffer, 16:30 after a 16:00 finish is rejected", !!h4.error, h4.error?.message);
+  const h5 = await hours(sales, 1020, 1140);
+  check("with a 60-minute buffer, 17:00 after a 16:00 finish is allowed", !h5.error, h5.error?.message);
+  await owner.from("tenants").update({ booking_buffer_minutes: tset!.booking_buffer_minutes }).eq("id", tA);
+  const ladder = (minutes: number) => {
+    const opts = [...(lotus!.price_bands as { hours: number; price: number }[]), { hours: Number(tset!.half_day_hours), price: Number(lotus!.price_half_day) }, { hours: 24, price: Number(lotus!.price_full_day) }]
+      .filter((o) => o.price > 0 && o.hours * 60 >= minutes).map((o) => Number(o.price));
+    return opts.length ? Math.min(...opts) : Number(lotus!.price_full_day);
+  };
+  const { data: av3 } = await sales.rpc("check_hall_availability_at", { p_tenant: tA, p_date: format(addDays(new Date(), 203), "yyyy-MM-dd"), p_start: 600, p_end: 840, p_basis: "hours" });
+  const p4 = (av3 as { hall_id: string; price: number }[]).find((r) => r.hall_id === lotus!.id)?.price;
+  check("a 4-hour booking is priced by the hour-band ladder", Number(p4) === ladder(240), `${p4} vs ${ladder(240)}`);
+  const slotsBySales = await sales.rpc("save_time_slots", { p_tenant: tA, p: [{ name: "X", start_min: 0, end_min: 60, price_basis: "hours" }] });
+  check("sales executive cannot change time slots", !!slotsBySales.error);
+
   // cleanup the bookings created here so the check can be re-run
-  const { data: mine } = await owner.from("bookings").select("id").eq("tenant_id", tA).in("event_date", [date, date2]);
+  const { data: mine } = await owner.from("bookings").select("id").eq("tenant_id", tA).in("event_date", [date, date2, date3]);
   for (const b of mine ?? []) await owner.rpc("cancel_booking", { p_tenant: tA, p_booking: b.id, p_reason: "verify script cleanup" });
 
   console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");

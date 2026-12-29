@@ -9,6 +9,7 @@ import { money, dateOnly, SLOT_LABEL, type Locale } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { NewEnquiryDialog } from "@/components/app/new-enquiry-dialog";
+import { LinkButton } from "@/components/app/link-button";
 
 export function AvailabilityChecker({ loc, today, branches, defaultBranch, canCreate, initial }: {
   loc: Locale; today: string; branches: { id: string; name: string }[]; defaultBranch: string | null; canCreate: boolean;
@@ -82,7 +83,12 @@ export function AvailabilityChecker({ loc, today, branches, defaultBranch, canCr
                 <div className="mt-1 text-lg font-semibold tabular">{money(r.price, loc)} <span className="text-xs font-normal text-muted-foreground">/ {SLOT_LABEL[checked!.slot].toLowerCase()} + tax</span></div>
                 {!r.available && <div className="mt-2 text-xs text-rose-700">{r.conflict}</div>}
                 <div className="mt-auto pt-4">
-                  {r.available && canCreate && <Button className="w-full" onClick={() => setSelected(r)}>Create enquiry for this hall</Button>}
+                  {r.available && canCreate && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="outline" onClick={() => setSelected(r)}>Create enquiry</Button>
+                      <LinkButton href={`/bookings/new?date=${checked!.date}&hall=${r.hall_id}`}>Book now</LinkButton>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

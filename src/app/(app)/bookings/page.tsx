@@ -5,24 +5,22 @@ import { PageHeader, StatusBadge } from "@/components/app/ui-bits";
 import { DataTable, TableCard } from "@/components/app/data-table";
 import { LinkButton } from "@/components/app/link-button";
 import { HallFilter } from "./hall-filter";
-import { dateOnly, money, SLOT_LABEL, todayIn } from "@/lib/format";
+import { dateOnly, minToTime, money, timeRange, todayIn, whenLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Booking calendar" };
 
 type Hall = { id: string; name: string; is_combined: boolean; is_active: boolean; venue: { name: string } | null; parts: { component_hall_id: string }[] };
 type BH = {
-  event_date: string; slot: string; hall_id: string; sold_as_hall_id: string | null;
-  booking: { id: string; booking_number: string; status: string; total_amount: number; event_type: string | null; customer: { full_name: string } | null };
+  event_date: string; slot: string; start_min: number; end_min: number; hall_id: string; sold_as_hall_id: string | null;
+  booking: { id: string; booking_number: string; status: string; total_amount: number; event_type: string | null; slot: string; slot_label: string | null; start_min: number; end_min: number; customer: { full_name: string } | null };
 };
-type Hold = { id: string; event_date: string; slot: string; hall_id: string; customer: { full_name: string } | null };
-/** One booking (or hold) of one hall as sold, with the physical halls it occupies. */
-type Entry = { kind: "booking" | "hold"; id: string; date: string; slot: string; hall: string; units: string[]; label: string; number?: string };
+type Hold = { id: string; event_date: string; slot: string; start_min: number; end_min: number; hall_id: string; customer: { full_name: string } | null };
+/** One booking (or hold) of one hall as sold, with the physical halls it occupies and its time on the day. */
+type Entry = { kind: "booking" | "hold"; id: string; date: string; start: number; end: number; hall: string; units: string[]; label: string; number?: string };
 /** How an entry looks from the hall being viewed: its own booking, or one that only blocks it. */
 type Tone = "booking" | "hold" | "blocked";
 
-const HALVES = { morning: ["morning"], evening: ["evening"], full_day: ["morning", "evening"] } as Record<string, string[]>;
-const SLOT_ICON: Record<string, string> = { full_day: "●", morning: "◐", evening: "◑" };
 
 export default async function BookingsPage({ searchParams }: PageProps<"/bookings">) {
   const ctx = await requireTenant();
@@ -41,11 +39,12 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
     .eq("tenant_id", ctx.tenant.id).order("name");
   if (ctx.branchId) hallsQ = hallsQ.eq("branch_id", ctx.branchId);
   const bq = ctx.supabase.from("booking_halls")
-    .select("event_date, slot, hall_id, sold_as_hall_id, booking:bookings!inner(id, booking_number, status, total_amount, event_type, customer:customers(full_name))")
+    .select("event_date, slot, start_min, end_min, hall_id, sold_as_hall_id, booking:bookings!inner(id, booking_number, status, total_amount, event_type, slot, slot_label, start_min, end_min, customer:customers(full_name))")
     .eq("tenant_id", ctx.tenant.id).eq("is_active", true).gte("event_date", start).lte("event_date", end).order("event_date");
-  const hq = ctx.supabase.from("booking_holds").select("id, event_date, slot, hall_id, customer:customers(full_name)")
+  const hq = ctx.supabase.from("booking_holds").select("id, event_date, slot, start_min, end_min, hall_id, customer:customers(full_name)")
     .eq("tenant_id", ctx.tenant.id).eq("status", "active").gt("expires_at", new Date().toISOString()).gte("event_date", start).lte("event_date", end);
-  const [{ data: hallRows, error: hErr }, { data: bh, error }, { data: holdRows }] = await Promise.all([hallsQ, bq, hq]);
+  const slotsQ = ctx.supabase.from("time_slots").select("start_min, end_min, legacy_key").eq("tenant_id", ctx.tenant.id).not("legacy_key", "is", null);
+  const [{ data: hallRows, error: hErr }, { data: bh, error }, { data: holdRows }, { data: legacySlots }] = await Promise.all([hallsQ, bq, hq, slotsQ]);
   if (error || hErr) throw new Error((error ?? hErr)!.message);
 
   // ---- hall model: every hall resolves to the physical halls ("units") behind it
@@ -62,14 +61,14 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
   for (const r of rows) {
     const shown = r.sold_as_hall_id ?? r.hall_id;
     const key = `${r.booking.id}|${shown}`;
-    const e = grouped.get(key) ?? { kind: "booking" as const, id: r.booking.id, date: r.event_date, slot: r.slot, hall: shown, units: [], label: r.booking.customer?.full_name ?? "", number: r.booking.booking_number };
+    const e = grouped.get(key) ?? { kind: "booking" as const, id: r.booking.id, date: r.event_date, start: r.start_min, end: r.end_min, hall: shown, units: [], label: r.booking.customer?.full_name ?? "", number: r.booking.booking_number };
     e.units.push(r.hall_id);
     grouped.set(key, e);
   }
   const entries: Entry[] = [
     ...grouped.values(),
     ...((holdRows ?? []) as unknown as Hold[]).filter((h) => hallById.has(h.hall_id))
-      .map((h) => ({ kind: "hold" as const, id: h.id, date: h.event_date, slot: h.slot, hall: h.hall_id, units: unitsOf(h.hall_id), label: h.customer?.full_name ?? "Hold" })),
+      .map((h) => ({ kind: "hold" as const, id: h.id, date: h.event_date, start: h.start_min, end: h.end_min, hall: h.hall_id, units: unitsOf(h.hall_id), label: h.customer?.full_name ?? "Hold" })),
   ];
 
   // ---- filter: a hall's calendar includes everything that occupies any of its physical halls
@@ -96,15 +95,18 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
   const monthDays = Array.from({ length: daysIn }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`);
   const monthLabel = first.toLocaleString(loc.locale, { month: "long", year: "numeric", timeZone: "UTC" });
   const q = (extra: Record<string, string>) => new URLSearchParams({ ...(hallFilter ? { hall: hallFilter } : {}), ...(view === "halls" ? { view } : {}), ...extra }).toString();
-  const order = (e: Entry) => (e.slot === "evening" ? 1 : 0);
+  const order = (e: Entry) => e.start;
+  // The by-hall view splits each day in two at the end of the business's morning slot.
+  const split = (legacySlots ?? []).find((s) => s.legacy_key === "morning")?.end_min ?? 15 * 60;
+  const inHalf = (e: Entry, half: "morning" | "evening") => (half === "morning" ? e.start < split : e.end > split);
 
   // ---- hall-by-day rows: physical halls by venue, then combined halls
   const timelineHalls = halls
     .filter((h) => h.is_active || entries.some((e) => e.hall === h.id || e.units.includes(h.id)))
     .filter((h) => !hallFilter || overlaps(unitsOf(h.id), unitsOf(hallFilter)))
     .sort((a, b) => Number(a.is_combined) - Number(b.is_combined) || (a.venue?.name ?? "").localeCompare(b.venue?.name ?? "") || a.name.localeCompare(b.name));
-  const cellFor = (hallId: string, date: string, half: string) => {
-    const hits = entries.filter((e) => e.date === date && HALVES[e.slot].includes(half) && overlaps(e.units, unitsOf(hallId)));
+  const cellFor = (hallId: string, date: string, half: "morning" | "evening") => {
+    const hits = entries.filter((e) => e.date === date && inHalf(e, half) && overlaps(e.units, unitsOf(hallId)));
     const rank: Record<Tone, number> = { booking: 0, hold: 1, blocked: 2 };
     return hits.map((e) => ({ e, tone: toneFor(e, hallId) })).sort((a, b) => rank[a.tone] - rank[b.tone])[0];
   };
@@ -126,7 +128,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
   return (
     <>
       <PageHeader title="Booking calendar" description="Confirmed bookings and temporary holds across your halls."
-        actions={<LinkButton href="/availability">New booking</LinkButton>} />
+        actions={<LinkButton href="/bookings/new">New booking</LinkButton>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <LinkButton variant="outline" size="icon" href={`/bookings?${q({ m: shift(-1) })}`} aria-label="Previous month"><ChevronLeft /></LinkButton>
         <div className="min-w-40 text-center font-semibold">{monthLabel}</div>
@@ -162,18 +164,18 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
                     <>
                       <div className="flex items-center justify-between">
                         <span className={cn("grid size-6 place-items-center rounded-full text-xs tabular", d === today ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground")}>{Number(d.slice(8))}</span>
-                        {d >= today && <Link href={`/availability?date=${d}`} className="text-[10px] text-muted-foreground/50 hover:text-primary">+ check</Link>}
+                        {d >= today && <Link href={`/bookings/new?date=${d}${hallFilter ? `&hall=${hallFilter}` : ""}`} className="text-[10px] text-muted-foreground/50 hover:text-primary">+ book</Link>}
                       </div>
                       <div className="mt-1 space-y-1">
                         {items.slice(0, 4).map((c, n) => {
                           const tone = toneFor(c, hallFilter || null);
                           const text = chipText(c, hallFilter || null);
                           const h = hallById.get(c.hall);
-                          const title = `${text} · ${SLOT_LABEL[c.slot]} · ${c.label}${h?.is_combined ? ` · ${includes(h)}` : ""}`;
+                          const title = `${text} · ${timeRange(c.start, c.end)} · ${c.label}${h?.is_combined ? ` · ${includes(h)}` : ""}`;
                           const cls = cn("block truncate rounded px-1.5 py-0.5 text-[11px] font-medium", toneClass[tone]);
                           return c.kind === "booking"
-                            ? <Link key={n} href={`/bookings/${c.id}`} title={title} className={cls}>{SLOT_ICON[c.slot]} {text}</Link>
-                            : <div key={n} title={title} className={cn(cls, "font-normal")}>{SLOT_ICON[c.slot]} {text}</div>;
+                            ? <Link key={n} href={`/bookings/${c.id}`} title={title} className={cls}><span className="tabular opacity-80">{minToTime(c.start)}</span> {text}</Link>
+                            : <div key={n} title={title} className={cn(cls, "font-normal")}><span className="tabular opacity-80">{minToTime(c.start)}</span> {text}</div>;
                         })}
                         {items.length > 4 && <div className="px-1 text-[11px] text-muted-foreground">+{items.length - 4} more</div>}
                       </div>
@@ -215,7 +217,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
                           const hit = cellFor(h.id, d, half);
                           if (!hit) return <div key={half} />;
                           const text = chipText(hit.e, h.id);
-                          const title = `${dateOnly(d, loc)} · ${SLOT_LABEL[hit.e.slot]} · ${text}${hit.e.number ? ` · ${hit.e.number}` : ""} · ${hit.e.label}`;
+                          const title = `${dateOnly(d, loc)} · ${timeRange(hit.e.start, hit.e.end)} · ${text}${hit.e.number ? ` · ${hit.e.number}` : ""} · ${hit.e.label}`;
                           const cls = cn("block rounded-[3px]", toneClass[hit.tone]);
                           return hit.e.kind === "booking"
                             ? <Link key={half} href={`/bookings/${hit.e.id}`} title={title} aria-label={title} className={cls} />
@@ -228,7 +230,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
               ))}
             </tbody>
           </table>
-          <div className="border-t px-3 py-2 text-[11px] text-muted-foreground">Each day shows morning (top) and evening (bottom). Click a booking to open it, or a hall name to focus on that hall and the halls it shares space with.</div>
+          <div className="border-t px-3 py-2 text-[11px] text-muted-foreground">Each day shows before {minToTime(split)} (top) and after (bottom). Click a booking to open it, or a hall name to focus on that hall and the halls it shares space with.</div>
         </div>
       )}
 
@@ -237,7 +239,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
         <DataTable<(typeof listRows)[number]> rows={listRows} href={(r) => `/bookings/${r.booking.id}`}
           columns={[
             { header: "Booking", cell: (r) => r.booking.booking_number },
-            { header: "Date", cell: (r) => `${dateOnly(r.event_date, loc)} · ${SLOT_LABEL[r.slot]}` },
+            { header: "Date", cell: (r) => <div><div>{dateOnly(r.event_date, loc)}</div><div className="text-xs text-muted-foreground">{whenLabel(r.booking)}</div></div> },
             { header: "Customer", cell: (r) => r.booking.customer?.full_name },
             { header: "Hall", cell: (r) => r.names.join(", ") },
             { header: "Event", cell: (r) => r.booking.event_type ?? "—" },

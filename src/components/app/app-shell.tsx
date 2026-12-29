@@ -167,9 +167,14 @@ export function AppShell({ user, role, tenant, tenants, branches, branchId, chil
 
           <div className="flex-1" />
           {can(role, "sales") && (
-            <LinkButton size="sm" href="/availability" className="hidden sm:inline-flex">
-              <Plus /> New enquiry
-            </LinkButton>
+            <>
+              <LinkButton size="sm" variant="outline" href="/availability" className="hidden sm:inline-flex">
+                <Plus /> New enquiry
+              </LinkButton>
+              <LinkButton size="sm" href="/bookings/new" className="hidden sm:inline-flex">
+                <Plus /> New booking
+              </LinkButton>
+            </>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger className="flex items-center gap-2 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Account menu">

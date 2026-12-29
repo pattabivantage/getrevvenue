@@ -5,7 +5,7 @@ import { requireTenant, localeOf } from "@/lib/context";
 import { PageHeader, Section, StatusBadge, DescList, KpiCard, EmptyState } from "@/components/app/ui-bits";
 import { CustomerFormDialog } from "@/components/app/customer-form";
 import { LinkButton } from "@/components/app/link-button";
-import { dateOnly, money, SLOT_LABEL } from "@/lib/format";
+import { dateOnly, money, whenLabel } from "@/lib/format";
 import { can } from "@/lib/permissions";
 
 export default async function CustomerPage({ params }: PageProps<"/customers/[id]">) {
@@ -17,7 +17,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
   if (!c) notFound();
   const [{ data: enq }, { data: bk }, { data: inv }, { data: leads }] = await Promise.all([
     sb.from("enquiries").select("id, event_date, slot, event_type, status, hall:halls(name)").eq("customer_id", id).order("event_date", { ascending: false }),
-    sb.from("bookings").select("id, booking_number, event_date, slot, status, total_amount").eq("customer_id", id).order("event_date", { ascending: false }),
+    sb.from("bookings").select("id, booking_number, event_date, slot, slot_label, start_min, end_min, status, total_amount").eq("customer_id", id).order("event_date", { ascending: false }),
     sb.from("invoices").select("id, invoice_number, status, total, amount_paid").eq("customer_id", id).neq("status", "void"),
     sb.from("leads").select("id, title, status").eq("customer_id", id),
   ]);
@@ -44,7 +44,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
           <Section title="Bookings">
             {!bk?.length ? <EmptyState title="No bookings yet" /> : <ul className="-my-2 divide-y">{bk.map((b) => (
               <li key={b.id} className="flex items-center justify-between py-2.5 text-sm">
-                <Link href={`/bookings/${b.id}`} className="font-medium hover:text-primary">{b.booking_number} · {dateOnly(b.event_date, loc)} · {SLOT_LABEL[b.slot]}</Link>
+                <Link href={`/bookings/${b.id}`} className="font-medium hover:text-primary">{b.booking_number} · {dateOnly(b.event_date, loc)} · {whenLabel(b)}</Link>
                 <span className="flex items-center gap-3"><span className="tabular">{money(b.total_amount, loc)}</span><StatusBadge status={b.status} /></span>
               </li>))}</ul>}
           </Section>

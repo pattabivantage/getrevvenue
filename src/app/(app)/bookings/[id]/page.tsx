@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTenant, localeOf } from "@/lib/context";
 import { PageHeader, Section, StatusBadge, DescList } from "@/components/app/ui-bits";
-import { dateOnly, dateTime, money, SLOT_LABEL } from "@/lib/format";
+import { dateOnly, dateTime, money, whenLabel } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { CancelBooking } from "./cancel";
 
@@ -26,13 +26,13 @@ export default async function BookingPage({ params }: PageProps<"/bookings/[id]"
   return (
     <>
       <PageHeader eyebrow={<Link href="/bookings" className="hover:underline">Bookings</Link>} title={`Booking ${b.booking_number}`}
-        description={<span className="flex items-center gap-2"><StatusBadge status={b.status} /> {b.customer.full_name} · {dateOnly(b.event_date, loc, "long")} · {SLOT_LABEL[b.slot]}</span>}
+        description={<span className="flex items-center gap-2"><StatusBadge status={b.status} /> {b.customer.full_name} · {dateOnly(b.event_date, loc, "long")} · {whenLabel(b)}</span>}
         actions={can(ctx.role, "cancel") && b.status === "confirmed" ? <CancelBooking id={b.id} /> : undefined} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Section title="Event">
             <DescList items={[
-              ["Date", dateOnly(b.event_date, loc, "long")], ["Slot", SLOT_LABEL[b.slot]], ["Event type", b.event_type], ["Guests", b.guest_count],
+              ["Date", dateOnly(b.event_date, loc, "long")], ["Time", whenLabel(b)], ["Event type", b.event_type], ["Guests", b.guest_count],
               ["Branch", b.branch.name], ["Booking value", money(b.total_amount, loc)], ["Booked by", b.creator?.full_name], ["Booked on", dateTime(b.created_at, loc)],
               ["From enquiry", b.enquiry ? <Link key="e" href={`/enquiries/${b.enquiry.id}`} className="text-primary hover:underline">View enquiry</Link> : "—"],
               ["From quotation", b.quotation ? <Link key="q" href={`/quotations/${b.quotation.id}`} className="text-primary hover:underline">{b.quotation.quote_number}</Link> : "—"],
